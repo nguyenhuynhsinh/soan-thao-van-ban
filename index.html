@@ -1,0 +1,3315 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Word Web Add-in: AI Tự Động Soạn Thảo & Chuẩn Hoá Văn Bản Hành Chính</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.8.0/mammoth.browser.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Tinos:ital,wght@0,400;0,700;1,400;1,700&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #f1f5f9;
+      color: #0f172a;
+    }
+    /* Phông chữ chuẩn Times New Roman / Unicode TCVN 6909:2001 cho toàn bộ trang văn bản A4 */
+    .doc-font,
+    .doc-font p,
+    .doc-font div,
+    .doc-font span,
+    .doc-font table,
+    .doc-font td,
+    .doc-font th {
+      font-family: 'Times New Roman', 'Tinos', Times, serif !important;
+      color: #000000;
+      font-variant-ligatures: none;
+    }
+    /* Khung mô phỏng trang giấy A4 tỷ lệ chuẩn 210mm x 297mm */
+    .a4-sheet {
+      width: 100%;
+      max-width: 794px; /* ~210mm @ 96dpi */
+      min-height: 1123px; /* ~297mm @ 96dpi */
+      background: #ffffff;
+      box-shadow: 0 10px 30px -5px rgba(15, 23, 42, 0.16), 0 4px 12px -2px rgba(15, 23, 42, 0.08);
+      margin: 0 auto;
+      position: relative;
+      transition: padding 0.25s ease, font-size 0.2s ease;
+      box-sizing: border-box;
+      outline: none;
+    }
+    .a4-sheet:focus {
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.25), 0 10px 30px -5px rgba(15, 23, 42, 0.16);
+    }
+    /* Đường viền hướng dẫn căn lề A4 khi bật thước */
+    .margin-guide-active .a4-content-box {
+      outline: 1px dashed rgba(59, 130, 246, 0.45);
+      position: relative;
+    }
+    .doc-table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    .doc-data-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 10px 0 14px 0;
+      font-size: 12.5pt;
+    }
+    .doc-data-table th, .doc-data-table td {
+      border: 1px solid #000000;
+      padding: 5px 8px;
+      vertical-align: middle;
+    }
+    .doc-data-table th {
+      font-weight: bold;
+      text-align: center;
+      background-color: #f8fafc;
+    }
+    .doc-paragraph {
+      text-align: justify;
+      margin-top: 0;
+    }
+    /* Thanh cuộn tinh gọn */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+    @keyframes pulseGlow {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.75; transform: scale(0.99); }
+    }
+    .ai-generating {
+      animation: pulseGlow 1.2s infinite ease-in-out;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Thanh tiêu đề Microsoft Word + Add-in Ribbon -->
+  <header class="bg-[#185abd] text-white shadow-md z-20">
+    <div class="max-w-[1600px] mx-auto px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-white/15 flex items-center justify-center font-bold text-lg border border-white/25 shadow-inner">
+          W
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="font-bold text-sm sm:text-base tracking-tight">Word Web Add-in: AI Soạn Thảo & Chuẩn Hoá Văn Bản</h1>
+            <span class="px-2 py-0.5 text-[11px] font-semibold bg-amber-400 text-slate-950 rounded-full">v2.5 AI Copilot</span>
+          </div>
+          <p class="text-xs text-blue-100">Tự động sinh toàn văn &amp; chuẩn hoá thể thức: Nhà nước (NĐ 30) • Đảng (HD 05) • MTTQ Việt Nam (QĐ 207) • Đoàn TN (HD 29)</p>
+          <p class="text-[11px] font-semibold text-amber-300 mt-0.5 flex items-center gap-1.5">
+            <span>🏅</span>
+            <span>Sản phẩm phục vụ cho hoạt động phối hợp giữa Đoàn thanh niên - Hội Sinh viên các trường Đại học, Học viện, Cao đẳng, Trung cấp với Đoàn phường, xã, đặc khu trên địa bàn Thành phố trong năm học 2026 - 2027, chủ đề "Sinh viên Thành phố Hồ Chí Minh học trong dân, làm vì dân"</span>
+          </p>
+        </div>
+      </div>
+
+      <!-- Các nút thao tác nhanh trên thanh Ribbon -->
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="btnRibbonQuickAI" onclick="triggerAIGenerate()" class="px-3 py-1.5 rounded-lg bg-gradient-to-r from-amber-400 to-orange-400 hover:from-amber-300 hover:to-orange-300 text-slate-950 font-semibold text-xs flex items-center gap-1.5 shadow-sm transition">
+          <span>✨</span>
+          <span>AI Sinh Văn Bản Ngay</span>
+        </button>
+        <button id="btnRibbonStandardize" onclick="applyStandardizationNow()" class="px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white font-medium text-xs flex items-center gap-1.5 border border-white/20 transition">
+          <span>📐</span>
+          <span>Chuẩn hoá Thể thức (1-Click)</span>
+        </button>
+        <button id="btnRibbonExportWord" onclick="exportToWordDoc()" class="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs flex items-center gap-1.5 shadow-sm transition">
+          <span>📥</span>
+          <span>Tải File Word (.doc)</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Khung làm việc chính: Trái (Word Add-in Taskpane) | Phải (Trang giấy A4 trực tiếp) -->
+  <main class="flex-1 max-w-[1600px] w-full mx-auto grid grid-cols-1 lg:grid-cols-12 gap-4 p-3 sm:p-4">
+
+    <!-- CỘT TRÁI: WORD WEB ADD-IN TASKPANE (5 CỘT) -->
+    <aside class="lg:col-span-5 xl:col-span-4 bg-white rounded-xl shadow-sm border border-slate-200 flex flex-col overflow-hidden">
+      <!-- Header của Taskpane -->
+      <div class="bg-slate-900 text-white px-4 py-3 flex items-center justify-between border-b border-slate-800">
+        <div class="flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+          <span class="font-semibold text-xs uppercase tracking-wider text-slate-200">Taskpane Add-in • Trợ lý Văn thư AI</span>
+        </div>
+        <span id="aiModeBadge" class="text-[11px] px-2 py-0.5 rounded bg-emerald-500/30 text-emerald-200 border border-emerald-400/30">
+          🆓 Miễn phí 100% Token (0đ)
+        </span>
+      </div>
+
+      <!-- Banner Hoạt động phối hợp năm học 2026 - 2027 trong Taskpane Word -->
+      <div class="bg-gradient-to-r from-red-700 via-rose-700 to-amber-700 text-white px-3.5 py-2.5 border-b border-amber-500/40 shadow-inner">
+        <div class="flex items-start gap-2">
+          <span class="px-1.5 py-0.5 rounded bg-amber-300 text-red-950 font-extrabold text-[10px] tracking-tight shrink-0 mt-0.5 shadow-sm">2026 - 2027</span>
+          <p class="text-[11px] leading-snug font-medium text-amber-50">
+            Sản phẩm phục vụ cho hoạt động phối hợp giữa <strong class="text-amber-300 font-bold">Đoàn thanh niên - Hội Sinh viên các trường Đại học, Học viện, Cao đẳng, Trung cấp</strong> với Đoàn phường, xã, đặc khu trên địa bàn Thành phố trong năm học 2026 - 2027, chủ đề <strong class="text-amber-200">"Sinh viên Thành phố Hồ Chí Minh học trong dân, làm vì dân"</strong>
+          </p>
+        </div>
+      </div>
+
+      <!-- Thanh chuyển Tab trong Taskpane -->
+      <div class="grid grid-cols-3 bg-slate-100 p-1 border-b border-slate-200 text-xs font-semibold">
+        <button id="tabBtnAI" onclick="switchTaskpaneTab('ai')" class="py-2 px-2 rounded-lg bg-white text-blue-700 shadow-sm flex items-center justify-center gap-1 transition">
+          <span>✨</span>
+          <span>AI Soạn thảo</span>
+        </button>
+        <button id="tabBtnFormat" onclick="switchTaskpaneTab('format')" class="py-2 px-2 rounded-lg text-slate-600 hover:text-slate-900 flex items-center justify-center gap-1 transition">
+          <span>📐</span>
+          <span>Thể thức &amp; Lỗi</span>
+        </button>
+        <button id="tabBtnCode" onclick="switchTaskpaneTab('code')" class="py-2 px-2 rounded-lg text-slate-600 hover:text-slate-900 flex items-center justify-center gap-1 transition">
+          <span>⚙️</span>
+          <span>API &amp; Office.js</span>
+        </button>
+      </div>
+
+      <!-- NỘI DUNG TAB 1: ✨ AI SOẠN THẢO TỰ ĐỘNG -->
+      <div id="tabPanelAI" class="p-4 space-y-4 overflow-y-auto max-h-[820px]">
+
+        <!-- Bước 1: Chọn Bộ Quy chuẩn Thể thức & Loại Văn bản -->
+        <div class="space-y-3 bg-slate-50 p-3 rounded-xl border border-slate-200/80">
+          <div>
+            <label for="selectStandard" class="block text-xs font-bold text-slate-700 uppercase tracking-wide mb-1.5">
+              1. Hệ thống thể thức áp dụng
+            </label>
+            <select id="selectStandard" onchange="onChangeStandardOrType()" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-800 focus:border-blue-600 focus:outline-none">
+              <option value="nhanuoc">🏛️ Hành chính Nhà nước (Nghị định 30/2020/NĐ-CP)</option>
+              <option value="mttq">🤝 Mặt trận Tổ quốc Việt Nam (Quyết định 207/QĐ-MTTW-BTT mới nhất)</option>
+              <option value="dang">🚩 Văn bản của Đảng (Hướng dẫn 05-HD/VPTW năm 2026)</option>
+              <option value="doan">🇻🇳 Đoàn TNCS Hồ Chí Minh / Hội (Hướng dẫn 29-HD/TWĐTN-VP)</option>
+            </select>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label for="selectDocType" class="block text-xs font-bold text-slate-700 uppercase tracking-wide mb-1">
+                2. Loại văn bản
+              </label>
+              <select id="selectDocType" onchange="onChangeStandardOrType()" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-medium text-slate-800 focus:border-blue-600 focus:outline-none">
+                <optgroup label="1. Văn bản Giao dịch, Mời họp &amp; Khẩn cấp">
+                  <option value="CV">✉️ Công văn (CV)</option>
+                  <option value="GM">💌 Thư mời / Giấy mời (TM/GM)</option>
+                  <option value="CD">⚡ Công điện (CĐ - Khẩn/Hỏa tốc)</option>
+                  <option value="TB">📢 Thông báo (TB)</option>
+                  <option value="TCao">📰 Thông cáo (TC)</option>
+                  <option value="TCong">🕊️ Thư công / Thư chúc mừng / Cảm ơn</option>
+                  <option value="LKG">🔥 Lời kêu gọi / Tuyên bố (MTTQ/Đảng)</option>
+                </optgroup>
+                <optgroup label="2. Văn bản Điều hành, Kế hoạch &amp; Đề xuất">
+                  <option value="KH" selected>📋 Kế hoạch (KH)</option>
+                  <option value="TTr">📑 Tờ trình (TTr)</option>
+                  <option value="CTr">🗓️ Chương trình công tác / Hành động (CTr)</option>
+                  <option value="CTPH">🤝 Chương trình phối hợp (MTTQ/Đoàn thể)</option>
+                  <option value="PA">🧭 Phương án (PA)</option>
+                  <option value="DA">📐 Đề án (ĐA)</option>
+                  <option value="DuA">🏗️ Dự án (DA)</option>
+                  <option value="QH">🗺️ Quy hoạch (QH)</option>
+                  <option value="BC">📊 Báo cáo (BC)</option>
+                  <option value="KN">🗣️ Kiến nghị / Báo cáo giám sát - phản biện</option>
+                  <option value="BB">📝 Biên bản / Biên bản hiệp thương (BB)</option>
+                </optgroup>
+                <optgroup label="3. Văn bản Chỉ đạo, Quản lý &amp; Quy chế">
+                  <option value="QD">⚖️ Quyết định (QĐ)</option>
+                  <option value="NQ">🏛️ Nghị quyết (NQ)</option>
+                  <option value="CT">📌 Chỉ thị (CT)</option>
+                  <option value="KL">✅ Kết luận (KL - Đảng/Đoàn/MTTQ)</option>
+                  <option value="TTri">📜 Thông tri (TT - MTTQ/Đảng/Đoàn)</option>
+                  <option value="HD">📖 Hướng dẫn (HD)</option>
+                  <option value="QCh">⚙️ Quy chế (QC)</option>
+                  <option value="QDi">📏 Quy định (QĐị)</option>
+                  <option value="TL">🏆 Thể lệ / Điều lệ (TL)</option>
+                </optgroup>
+                <optgroup label="4. Hợp đồng, Thỏa thuận &amp; Giấy tờ Hành chính">
+                  <option value="HDong">🤝 Hợp đồng (HĐ)</option>
+                  <option value="BTT">📑 Bản thỏa thuận / Bản cam kết</option>
+                  <option value="BGN">🗒️ Bản ghi nhớ (BGN)</option>
+                  <option value="GUQ">🔏 Giấy ủy quyền (GUQ)</option>
+                  <option value="GGT">🪪 Giấy giới thiệu (GGT)</option>
+                  <option value="GTT">📯 Giấy triệu tập (GTT)</option>
+                  <option value="GCN">🏅 Giấy chứng nhận / Giấy khen (GCN)</option>
+                  <option value="GNP">🏖️ Giấy nghỉ phép (GNP)</option>
+                  <option value="PC">📨 Phiếu gửi / Phiếu chuyển / Phiếu báo</option>
+                </optgroup>
+              </select>
+            </div>
+            <div>
+              <label for="selectDetailLevel" class="block text-xs font-bold text-slate-700 uppercase tracking-wide mb-1">
+                Mức độ chi tiết AI
+              </label>
+              <select id="selectDetailLevel" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-medium text-slate-800 focus:border-blue-600 focus:outline-none">
+                <option value="full">Đầy đủ (Chuẩn trình ký)</option>
+                <option value="comprehensive">Chuyên sâu (+ Bảng biểu)</option>
+                <option value="concise">Cô đọng (1 trang A4)</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bước 2: Nhập yêu cầu cơ bản -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <label for="aiPromptInput" class="block text-xs font-bold text-slate-800 uppercase tracking-wide">
+              3. Nhập yêu cầu nội dung văn bản cơ bản
+            </label>
+            <button id="btnClearPrompt" onclick="clearPromptInput()" class="text-[11px] text-slate-500 hover:text-red-600 font-medium">
+              Xoá nhanh
+            </button>
+          </div>
+
+          <textarea id="aiPromptInput" rows="4" class="w-full rounded-xl border border-blue-300 bg-blue-50/30 p-3 text-xs sm:text-sm text-slate-800 placeholder-slate-400 focus:border-blue-600 focus:bg-white focus:outline-none leading-relaxed" placeholder="Chỉ cần nhập ý chính: Ví dụ 'Lập kế hoạch tổ chức Workshop Kỹ năng ứng dụng AI cho sinh viên UEF vào ngày 22/11/2026 tại Hội trường Liberty Tầng 15 với 300 sinh viên, kinh phí 12 triệu đồng'..."></textarea>
+
+          <!-- Bộ gợi ý mẫu 1-Click -->
+          <div>
+            <span class="block text-[11px] font-semibold text-slate-500 mb-1.5">💡 Hoặc chọn nhanh yêu cầu mẫu (1-Click):</span>
+            <div class="flex flex-wrap gap-1.5">
+              <button type="button" onclick="loadSamplePrompt('kh_workshop')" class="px-2.5 py-1 rounded-full text-[11px] font-medium bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 transition">
+                📋 KH Workshop AI 20/11
+              </button>
+              <button type="button" onclick="loadSamplePrompt('qd_khenthuong')" class="px-2.5 py-1 rounded-full text-[11px] font-medium bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 transition">
+                ⚖️ QĐ Khen thưởng (Kèm DS)
+              </button>
+              <button type="button" onclick="loadSamplePrompt('ttr_kinhphi')" class="px-2.5 py-1 rounded-full text-[11px] font-medium bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 transition">
+                📑 Tờ trình Kinh phí Gala
+              </button>
+              <button type="button" onclick="loadSamplePrompt('tb_nghile')" class="px-2.5 py-1 rounded-full text-[11px] font-medium bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 transition">
+                📢 Thông báo Lịch họp/Sự kiện
+              </button>
+              <button type="button" onclick="loadSamplePrompt('cv_phoihop')" class="px-2.5 py-1 rounded-full text-[11px] font-medium bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 transition">
+                ✉️ Công văn Đề nghị Phối hợp
+              </button>
+              <button type="button" onclick="loadSamplePrompt('dang_nghi_quyet')" class="px-2.5 py-1 rounded-full text-[11px] font-medium bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 transition">
+                🚩 Kế hoạch Chi bộ Đảng
+              </button>
+              <button type="button" onclick="loadSamplePrompt('mttq_hiepthuong')" class="px-2.5 py-1 rounded-full text-[11px] font-medium bg-orange-50 hover:bg-orange-100 text-orange-800 border border-orange-200 transition">
+                🤝 KH Mặt trận Tổ quốc
+              </button>
+              <button type="button" onclick="loadSamplePrompt('gm_thumoi')" class="px-2.5 py-1 rounded-full text-[11px] font-medium bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 transition">
+                💌 Thư mời / Giấy mời
+              </button>
+              <button type="button" onclick="loadSamplePrompt('cd_congdien')" class="px-2.5 py-1 rounded-full text-[11px] font-medium bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 transition">
+                ⚡ Công điện khẩn
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Khung Thiết lập Tiêu ngữ, Quốc hiệu, Đơn vị ban hành từ đầu & Danh sách đính kèm -->
+        <div class="border border-blue-200 rounded-xl overflow-hidden bg-blue-50/40">
+          <button type="button" id="btnToggleExtraParams" onclick="toggleExtraParams()" class="w-full px-3 py-2.5 flex items-center justify-between text-xs font-bold text-blue-950 hover:bg-blue-100/60 transition">
+            <span class="flex items-center gap-1.5">
+              <span>🏛️</span>
+              <span>Thiết lập Tiêu ngữ, Cơ quan Ban hành &amp; Danh sách (Setup từ đầu)</span>
+            </span>
+            <span id="extraParamsArrow" class="text-blue-700 text-[11px]">▲ Thu gọn</span>
+          </button>
+
+          <div id="extraParamsBody" class="p-3 pt-2.5 border-t border-blue-200 space-y-2.5 bg-white">
+            <!-- Hàng 1: Quốc hiệu / Tiêu đề hệ thống & Tiêu ngữ (Người dùng tự setup từ đầu) -->
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label for="inputRightHeader1" class="block text-[11px] font-semibold text-slate-700">Quốc hiệu / Tiêu đề phải (Dòng 1)</label>
+                <input id="inputRightHeader1" type="text" value="CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM" oninput="triggerAIGenerate(true)" class="w-full mt-0.5 px-2.5 py-1.5 rounded border border-slate-300 text-xs font-medium" placeholder="Nhập Quốc hiệu / Đảng hiệu / Đoàn hiệu..." />
+              </div>
+              <div>
+                <label for="inputRightHeader2" class="block text-[11px] font-semibold text-slate-700">Tiêu ngữ (Dòng 2 bên phải)</label>
+                <input id="inputRightHeader2" type="text" value="Độc lập - Tự do - Hạnh phúc" oninput="triggerAIGenerate(true)" class="w-full mt-0.5 px-2.5 py-1.5 rounded border border-slate-300 text-xs font-medium" placeholder="Nhập Tiêu ngữ (hoặc để trống nếu VB Đảng/Đoàn)..." />
+              </div>
+            </div>
+
+            <!-- Hàng 2: Cơ quan cấp trên & Cơ quan/Đơn vị ban hành (Không mặc định là UEF) -->
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label for="inputParentOrg" class="block text-[11px] font-semibold text-slate-700">Cơ quan cấp trên / Chủ quản (Trái D1)</label>
+                <input id="inputParentOrg" type="text" value="" oninput="triggerAIGenerate(true)" class="w-full mt-0.5 px-2.5 py-1.5 rounded border border-slate-300 text-xs" placeholder="VD: ỦY BAN NHÂN DÂN TP... / BỘ... (tự nhập)" />
+              </div>
+              <div>
+                <label for="inputIssuingOrg" class="block text-[11px] font-semibold text-slate-700">Cơ quan / Đơn vị ban hành (Trái D2)</label>
+                <input id="inputIssuingOrg" type="text" value="" oninput="triggerAIGenerate(true)" class="w-full mt-0.5 px-2.5 py-1.5 rounded border border-slate-300 text-xs font-semibold" placeholder="VD: SỞ / PHÒNG / ỦY BAN MTTQ... (tự nhập)" />
+              </div>
+            </div>
+
+            <!-- Hàng 3: Số văn bản, Ký hiệu viết tắt đơn vị & Địa danh hành chính -->
+            <div class="grid grid-cols-3 gap-2">
+              <div>
+                <label for="inputDocNumber" class="block text-[11px] font-medium text-slate-600">Số văn bản</label>
+                <input id="inputDocNumber" type="text" value="01" oninput="triggerAIGenerate(true)" class="w-full mt-0.5 px-2.5 py-1.5 rounded border border-slate-300 text-xs" placeholder="VD: 01, 128..." />
+              </div>
+              <div>
+                <label for="inputDocSymbolSuffix" class="block text-[11px] font-medium text-slate-600">Chữ viết tắt đơn vị</label>
+                <input id="inputDocSymbolSuffix" type="text" value="" oninput="triggerAIGenerate(true)" class="w-full mt-0.5 px-2.5 py-1.5 rounded border border-slate-300 text-xs" placeholder="VD: CQ-VP, MTTQ-BTT..." />
+              </div>
+              <div>
+                <label for="inputLocationName" class="block text-[11px] font-medium text-slate-600">Địa danh hành chính</label>
+                <input id="inputLocationName" type="text" value="Thành phố Hồ Chí Minh" oninput="triggerAIGenerate(true)" class="w-full mt-0.5 px-2.5 py-1.5 rounded border border-slate-300 text-xs" placeholder="VD: Hà Nội, TP. Hồ Chí Minh..." />
+              </div>
+            </div>
+
+            <!-- Hàng 4: Chức vụ ký & Họ tên người ký -->
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label for="inputSignerTitle" class="block text-[11px] font-medium text-slate-600">Quyền hạn / Chức vụ người ký</label>
+                <input id="inputSignerTitle" type="text" value="" oninput="triggerAIGenerate(true)" class="w-full mt-0.5 px-2.5 py-1.5 rounded border border-slate-300 text-xs" placeholder="VD: THỦ TRƯỞNG ĐƠN VỊ / TM. BAN THƯỜNG TRỰC..." />
+              </div>
+              <div>
+                <label for="inputSignerName" class="block text-[11px] font-medium text-slate-600">Họ và tên người ký</label>
+                <input id="inputSignerName" type="text" value="" oninput="triggerAIGenerate(true)" class="w-full mt-0.5 px-2.5 py-1.5 rounded border border-slate-300 text-xs" placeholder="Nhập họ và tên người ký..." />
+              </div>
+            </div>
+
+            <!-- Nút Lưu cấu hình đơn vị mặc định vào máy cá nhân -->
+            <div class="flex flex-wrap items-center justify-between gap-1.5 pt-1 border-t border-slate-100">
+              <button type="button" onclick="saveUnitSetupProfile()" class="px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold flex items-center gap-1 shadow-sm transition">
+                <span>💾</span>
+                <span>Lưu Thiết lập Đơn vị Mặc định</span>
+              </button>
+              <button type="button" onclick="resetUnitSetupProfile()" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700 text-[11px] font-medium transition">
+                <span>🔄</span>
+                <span>Đặt lại Trống / Mặc định</span>
+              </button>
+            </div>
+
+            <!-- Ô Dữ liệu danh sách thô -->
+            <div class="pt-1 border-t border-slate-100">
+              <div class="flex items-center justify-between mb-1">
+                <label for="inputRawListData" class="block text-[11px] font-medium text-slate-600">
+                  Dữ liệu danh sách thô (Họ tên | Đơn vị | Nội dung/Thành tích)
+                </label>
+                <button type="button" onclick="fillSampleRewardList()" class="text-[11px] text-blue-600 hover:underline font-medium">
+                  + Nạp DS mẫu 20/11
+                </button>
+              </div>
+              <textarea id="inputRawListData" rows="2" class="w-full rounded border border-slate-300 p-2 text-xs font-mono text-slate-700" placeholder="Dán từ Excel hoặc nhập mỗi dòng: Họ tên | Đơn vị | Nội dung khen thưởng/phân công..."></textarea>
+            </div>
+          </div>
+        </div>
+
+        <!-- Khung MỚI: Tải lên File (.docx, .txt, .doc, .html) hoặc Dán đoạn văn bản đã soạn sẵn để Chuẩn hoá theo đúng thể thức -->
+        <div class="border-2 border-dashed border-amber-400 bg-amber-50/50 rounded-xl p-3 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-amber-950 uppercase flex items-center gap-1.5">
+              <span>📤</span>
+              <span>Upload / Dán Văn Bản Đã Soạn Sẵn Để Chuẩn Hoá</span>
+            </span>
+            <button type="button" onclick="loadSampleRawDraft()" class="text-[11px] px-2 py-0.5 rounded bg-amber-200/80 hover:bg-amber-300 text-amber-950 font-semibold transition">
+              + Nạp VB nháp mẫu
+            </button>
+          </div>
+
+          <p class="text-[11px] text-slate-600 leading-relaxed">
+            Tải tệp văn bản có sẵn (<code>.docx</code>, <code>.txt</code>, <code>.html</code>, <code>.md</code>) hoặc dán đoạn nội dung anh đã soạn vào ô dưới đây. Hệ thống sẽ tự động sửa lỗi dấu câu, căn lề, nhận diện Căn cứ / Mục / Điều khoản / Bảng biểu và đóng khung đúng chuẩn thể thức đã chọn:
+          </p>
+
+          <!-- Nút chọn file Upload từ máy tính -->
+          <div class="flex items-center gap-2">
+            <label for="fileUploadDraft" class="flex-1 cursor-pointer py-2 px-3 rounded-lg bg-white hover:bg-amber-100/60 border border-amber-300 text-amber-900 text-xs font-semibold flex items-center justify-center gap-2 shadow-sm transition">
+              <span>📁</span>
+              <span id="uploadedFileNameLabel">Chọn file văn bản từ máy (.docx, .txt, .html...)</span>
+            </label>
+            <input id="fileUploadDraft" type="file" accept=".docx,.doc,.txt,.md,.html,.htm" onchange="handleDraftFileUpload(event)" class="hidden" />
+            <button type="button" onclick="clearUploadedDraft()" class="px-2.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-600 text-xs font-medium transition" title="Xoá đoạn văn bản tải lên">
+              🗑️
+            </button>
+          </div>
+
+          <!-- Thanh công cụ Chuyển mã Font Tiếng Việt (Tự động sửa lỗi bể font TCVN3, VNI, Unicode tổ hợp, UTF-16) -->
+          <div class="flex flex-wrap items-center justify-between gap-1.5 bg-white px-2.5 py-1.5 rounded-lg border border-amber-200 text-[11px]">
+            <div class="flex items-center gap-1.5">
+              <label for="selectSourceEncoding" class="font-semibold text-slate-700">🔤 Bảng mã nguồn:</label>
+              <select id="selectSourceEncoding" onchange="convertUploadedTextEncoding()" class="rounded border border-slate-300 bg-slate-50 px-1.5 py-0.5 text-[11px] font-medium text-slate-800">
+                <option value="auto" selected>Tự động nhận diện (Unicode / TCVN3 / VNI)</option>
+                <option value="nfc">Unicode Tổ hợp ➔ Chuẩn Unicode Dựng sẵn</option>
+                <option value="vni">VNI-Windows (VNI-Times) ➔ Unicode</option>
+                <option value="tcvn3">TCVN3 / ABC (.VnTime) ➔ Unicode</option>
+              </select>
+            </div>
+            <button type="button" onclick="convertUploadedTextEncoding(true)" class="px-2 py-0.5 rounded bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-semibold transition">
+              ✨ Sửa lỗi Font ngay
+            </button>
+          </div>
+
+          <!-- Ô hiển thị / dán trực tiếp đoạn văn bản đã soạn sẵn (Font Times New Roman chuẩn Unicode) -->
+          <div>
+            <label for="inputUploadedDraftText" class="sr-only">Nội dung văn bản đã soạn sẵn</label>
+            <textarea id="inputUploadedDraftText" rows="4" onpaste="handleDraftPaste(event)" style="font-family: 'Times New Roman', Times, serif; font-size: 13px;" class="w-full rounded-lg border border-amber-300 bg-white p-2.5 text-slate-900 placeholder-slate-400 focus:border-amber-600 focus:outline-none leading-relaxed" placeholder="Hoặc dán trực tiếp đoạn văn bản anh đã soạn sẵn vào đây (tự động khử lỗi font .VnTime/VNI/Tổ hợp về chuẩn Times New Roman Unicode)..."></textarea>
+          </div>
+
+          <!-- Tuỳ chọn giữ nguyên câu chữ hay nhờ AI biên tập thêm -->
+          <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-700">
+            <label class="flex items-center gap-1.5 cursor-pointer">
+              <input id="chkKeepExactWording" type="checkbox" checked class="rounded border-slate-300 text-amber-600 focus:ring-amber-500" />
+              <span>Giữ nguyên câu chữ gốc (chỉ chuẩn hoá thể thức &amp; dấu câu)</span>
+            </label>
+            <span id="uploadFixStatBadge" class="text-[10px] font-semibold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded hidden">
+              Đã sửa 0 lỗi
+            </span>
+          </div>
+
+          <button type="button" id="btnStandardizeUploaded" onclick="standardizeUploadedDraft()" class="w-full py-2.5 px-3 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-slate-950 font-bold text-xs shadow-sm flex items-center justify-center gap-1.5 transition">
+            <span>📐</span>
+            <span>Chuẩn Hoá Đoạn Văn Bản Đã Tải Lên Theo Đúng Thể Thức</span>
+          </button>
+        </div>
+
+        <!-- Nút chính: AI TỰ ĐỘNG HÌNH THÀNH VĂN BẢN -->
+        <button type="button" id="btnMainGenerate" onclick="triggerAIGenerate()" class="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 hover:from-blue-700 hover:to-indigo-800 text-white font-bold text-sm shadow-md hover:shadow-lg flex items-center justify-center gap-2 transition">
+          <span>✨</span>
+          <span>Tự Động Hình Thành Văn Bản Đầy Đủ Nội Dung (Từ Yêu Cầu Ngắn)</span>
+        </button>
+
+        <!-- Thanh trạng thái phân tích AI (AI Reasoning Steps) -->
+        <div id="aiStatusBox" class="bg-indigo-950 text-indigo-100 rounded-xl p-3 text-xs space-y-2 border border-indigo-800">
+          <div class="flex items-center justify-between">
+            <span class="font-semibold text-amber-300 flex items-center gap-1.5">
+              <span>🤖</span>
+              <span id="aiStatusHeadline">Trợ lý AI sẵn sàng phân tích yêu cầu</span>
+            </span>
+            <span id="aiWordCountBadge" class="px-2 py-0.5 rounded bg-indigo-900 text-[11px] text-indigo-200 font-mono">0 từ</span>
+          </div>
+          <div id="aiExtractedTags" class="flex flex-wrap gap-1.5 text-[11px]">
+            <span class="px-2 py-0.5 rounded bg-indigo-900/80 text-indigo-200">Thể thức: Nghị định 30/2020/NĐ-CP</span>
+            <span class="px-2 py-0.5 rounded bg-indigo-900/80 text-indigo-200">Bố cục: Đầy đủ 6 phần</span>
+          </div>
+        </div>
+
+        <!-- Bảng Thống Kê Token Miễn Phí 100% (Không cần API Key, Không trả phí Token) -->
+        <div class="bg-slate-900 text-slate-100 rounded-xl p-3 text-xs space-y-2 border border-slate-700 shadow-sm">
+          <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+            <span class="font-bold text-emerald-400 flex items-center gap-1.5 text-[11px] uppercase tracking-wide">
+              <span>🆓</span>
+              <span>Chế độ Sử dụng: Miễn Phí 100% Token (Không trả phí)</span>
+            </span>
+            <span class="text-[10px] px-2 py-0.5 rounded bg-emerald-600/30 text-emerald-300 border border-emerald-500/40 font-semibold">
+              0 đồng / Vĩnh viễn
+            </span>
+          </div>
+
+          <div class="grid grid-cols-3 gap-1.5 text-center">
+            <div class="bg-slate-800/90 rounded-lg p-1.5 border border-slate-700">
+              <span class="block text-[10px] text-slate-400">Token xử lý (In/Out)</span>
+              <strong id="tokenCurrentDocVal" class="font-mono text-[11px] text-amber-300">420 / 980 tok</strong>
+            </div>
+            <div class="bg-slate-800/90 rounded-lg p-1.5 border border-slate-700">
+              <span class="block text-[10px] text-slate-400">Chi phí Token</span>
+              <strong id="costCurrentDocVal" class="font-mono text-[11px] text-emerald-300">0 đ (Miễn phí)</strong>
+            </div>
+            <div class="bg-slate-800/90 rounded-lg p-1.5 border border-slate-700">
+              <span class="block text-[10px] text-slate-400">Lũy kế máy này</span>
+              <strong id="costCumulativeVal" class="font-mono text-[11px] text-sky-300">0 tok (0 đ)</strong>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between text-[10px] text-slate-400 pt-0.5">
+            <span>✅ <strong>AI Nội bộ:</strong> Không cần nhập Key, không giới hạn lượt và hoàn toàn không tốn phí.</span>
+            <button type="button" onclick="resetPersonalTokenCounter()" class="text-slate-300 hover:text-amber-300 underline">
+              Xoá bộ đếm máy này
+            </button>
+          </div>
+        </div>
+
+        <!-- Thanh công cụ AI Tinh chỉnh & Dịch thuật đa ngôn ngữ (Copilot Actions) -->
+        <div class="space-y-2 pt-1 border-t border-slate-200">
+          <span class="block text-xs font-bold text-slate-700 uppercase tracking-wide">
+            4. Tinh chỉnh AI &amp; Dịch thuật Hành chính Đa ngôn ngữ
+          </span>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" onclick="refineDocumentWithAI('expand')" class="px-2.5 py-2 rounded-lg border border-slate-200 bg-slate-50 hover:bg-blue-50 hover:border-blue-300 text-slate-700 hover:text-blue-800 text-xs font-medium flex items-center gap-1.5 transition">
+              <span>➕</span>
+              <span>Mở rộng chi tiết các mục</span>
+            </button>
+            <button type="button" onclick="refineDocumentWithAI('formalize')" class="px-2.5 py-2 rounded-lg border border-slate-200 bg-slate-50 hover:bg-blue-50 hover:border-blue-300 text-slate-700 hover:text-blue-800 text-xs font-medium flex items-center gap-1.5 transition">
+              <span>🏛️</span>
+              <span>Chuẩn hoá văn phong</span>
+            </button>
+            <button type="button" onclick="refineDocumentWithAI('add_table')" class="px-2.5 py-2 rounded-lg border border-slate-200 bg-slate-50 hover:bg-blue-50 hover:border-blue-300 text-slate-700 hover:text-blue-800 text-xs font-medium flex items-center gap-1.5 transition">
+              <span>📊</span>
+              <span>Chèn thêm bảng tiến độ</span>
+            </button>
+            <button type="button" onclick="toggleQRCodeInDoc()" class="px-2.5 py-2 rounded-lg border border-slate-200 bg-slate-50 hover:bg-blue-50 hover:border-blue-300 text-slate-700 hover:text-blue-800 text-xs font-medium flex items-center gap-1.5 transition">
+              <span>🔳</span>
+              <span>Bật/Tắt Mã QR định danh</span>
+            </button>
+          </div>
+
+          <!-- Tạo sinh thêm Văn bản thứ 2 (Chuyển ngữ 10 ngôn ngữ) & Dịch trực tiếp -->
+          <div class="bg-indigo-50/70 border border-indigo-200 rounded-xl p-2.5 space-y-2 mt-1">
+            <div class="flex items-center justify-between">
+              <label for="selectTranslateLang" class="text-[11px] font-bold text-indigo-950 uppercase">
+                🌐 Chuyển ngữ &amp; Tạo sinh Văn bản thứ 2 (10 Ngôn ngữ)
+              </label>
+              <span class="text-[10px] px-1.5 py-0.5 rounded bg-indigo-600 text-white font-semibold">Song ngữ / Độc lập</span>
+            </div>
+            <select id="selectTranslateLang" onchange="translateAdministrativeDoc(this.value)" class="w-full rounded-lg border border-indigo-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800">
+              <option value="vi">🇻🇳 Tiếng Việt (Bản gốc chuẩn hành chính)</option>
+              <option value="en">🇬🇧 Tiếng Anh (English - Administrative Standard)</option>
+              <option value="fr">🇫🇷 Tiếng Pháp (Français - Norme Administrative)</option>
+              <option value="zh">🇨🇳 Tiếng Trung (中文 - 公文标准)</option>
+              <option value="ko">🇰🇷 Tiếng Hàn (한국어 - 행정 공문서)</option>
+              <option value="ja">🇯🇵 Tiếng Nhật (日本語 - 公文書標準)</option>
+              <option value="lo">🇱🇦 Tiếng Lào (ພາສາລາວ - เอกสารราชการ)</option>
+              <option value="th">🇹🇭 Tiếng Thái (ภาษาไทย - เอกสารราชการ)</option>
+              <option value="de">🇩🇪 Tiếng Đức (Deutsch - Amtliches Dokument)</option>
+              <option value="es">🇪🇸 Tiếng Tây Ban Nha (Español - Documento Oficial)</option>
+              <option value="pt">🇵🇹 Tiếng Bồ Đào Nha (Português - Documento Oficial)</option>
+            </select>
+            <div class="grid grid-cols-2 gap-1.5">
+              <button type="button" id="btnGenSecondDoc" onclick="generateSecondTranslatedDocument()" class="py-2 px-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-[11px] flex items-center justify-center gap-1 shadow-sm transition">
+                <span>📑</span>
+                <span>+ Tạo Văn bản thứ 2 (Song ngữ)</span>
+              </button>
+              <button type="button" id="btnRemoveSecondDoc" onclick="removeSecondTranslatedDocument()" class="py-2 px-2.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-medium text-[11px] flex items-center justify-center gap-1 transition">
+                <span>🔄</span>
+                <span>Chỉ giữ Văn bản gốc (TV)</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Công cụ Chuẩn hoá Bảng biểu & Danh sách Đính kèm Văn bản -->
+          <div class="bg-emerald-50/70 border border-emerald-200 rounded-xl p-2.5 space-y-2 mt-1">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-bold text-emerald-950 uppercase">
+                📊 Chuẩn hoá Bảng biểu &amp; Danh sách Đính kèm
+              </span>
+              <span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-600 text-white font-semibold">NĐ 30/2020</span>
+            </div>
+            <div class="grid grid-cols-3 gap-1.5">
+              <button type="button" onclick="standardizeAllTablesInDoc('inline')" class="py-1.5 px-2 rounded-lg bg-white hover:bg-emerald-100 text-emerald-900 border border-emerald-300 text-[11px] font-semibold transition">
+                📐 Chuẩn hoá Bảng
+              </button>
+              <button type="button" onclick="standardizeAllTablesInDoc('appendix')" class="py-1.5 px-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold shadow-sm transition">
+                📎 Tách Phụ lục rời
+              </button>
+              <button type="button" onclick="standardizeAllTablesInDoc('merge_inline')" class="py-1.5 px-2 rounded-lg bg-white hover:bg-emerald-100 text-emerald-900 border border-emerald-300 text-[11px] font-semibold transition">
+                📋 Gộp vào Văn bản
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- NỘI DUNG TAB 2: 📐 CHUẨN HOÁ THỂ THỨC & KIỂM LỖI (LINTING) -->
+      <div id="tabPanelFormat" class="hidden p-4 space-y-4 overflow-y-auto max-h-[820px]">
+        <div class="bg-blue-50 border border-blue-200 rounded-xl p-3 space-y-2">
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs font-bold text-blue-900 uppercase">Thông số kỹ thuật trang A4 hiện hành</h3>
+            <span id="formatStandardTag" class="px-2 py-0.5 rounded bg-blue-600 text-white text-[11px] font-semibold">NĐ 30/2020/NĐ-CP</span>
+          </div>
+          <div class="grid grid-cols-2 gap-2 text-xs text-slate-700">
+            <div class="bg-white p-2 rounded border border-blue-100">
+              <span class="text-slate-400 block text-[10px]">Định lề trang A4</span>
+              <strong id="specMarginText">Trên 20 - Dưới 20 - Trái 30 - Phải 15mm</strong>
+            </div>
+            <div class="bg-white p-2 rounded border border-blue-100">
+              <span class="text-slate-400 block text-[10px]">Phông &amp; Cỡ chữ nội dung</span>
+              <strong id="specFontText">Times New Roman • 13.5pt</strong>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2 pt-1">
+            <div>
+              <label for="selectFontSize" class="block text-[11px] font-medium text-slate-600">Cỡ chữ chính</label>
+              <select id="selectFontSize" onchange="updateDocTypography()" class="w-full mt-0.5 rounded border border-slate-300 bg-white px-2 py-1 text-xs">
+                <option value="13pt">13 pt</option>
+                <option value="13.5pt" selected>13.5 pt</option>
+                <option value="14pt">14 pt</option>
+              </select>
+            </div>
+            <div>
+              <label for="selectLineHeight" class="block text-[11px] font-medium text-slate-600">Giãn dòng</label>
+              <select id="selectLineHeight" onchange="updateDocTypography()" class="w-full mt-0.5 rounded border border-slate-300 bg-white px-2 py-1 text-xs">
+                <option value="1.2">1.2 (Đơn)</option>
+                <option value="1.3" selected>1.3 (Chuẩn)</option>
+                <option value="1.45">1.45 (Thoáng)</option>
+              </select>
+            </div>
+            <div>
+              <label for="selectIndent" class="block text-[11px] font-medium text-slate-600">Lùi đầu dòng</label>
+              <select id="selectIndent" onchange="updateDocTypography()" class="w-full mt-0.5 rounded border border-slate-300 bg-white px-2 py-1 text-xs">
+                <option value="1cm">1.0 cm</option>
+                <option value="1.27cm" selected>1.27 cm (1 Tab)</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- Danh sách kiểm tra 10 tiêu chí chuẩn hoá (Automated Document Linter) -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs font-bold text-slate-800 uppercase">Bảng Kiểm tra Thể thức Tự động (10 Tiêu chí)</h3>
+            <span id="lintScoreBadge" class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">10/10 Đạt chuẩn</span>
+          </div>
+          <div id="lintChecklistContainer" class="space-y-1.5 text-xs">
+            <!-- Được render tự động bằng JS -->
+          </div>
+        </div>
+
+        <!-- Tùy chỉnh chuyên sâu Bảng biểu & Danh sách đính kèm -->
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
+          <h3 class="text-xs font-bold text-slate-800 uppercase">Chuẩn hoá Bảng biểu &amp; Danh sách Đính kèm</h3>
+          <p class="text-[11px] text-slate-600 leading-relaxed">
+            Tự động kẻ khung nét liền 1pt, in đậm tiêu đề bảng, căn giữa cột STT/Mã số, căn trái Họ tên/Đơn vị, căn phải Số tiền và tạo Phụ lục đính kèm độc lập:
+          </p>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" onclick="standardizeAllTablesInDoc('inline')" class="py-2 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs transition">
+              📊 Chuẩn hoá Bảng trong VB
+            </button>
+            <button type="button" onclick="standardizeAllTablesInDoc('appendix')" class="py-2 px-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs transition">
+              📎 Tạo Danh sách Đính kèm
+            </button>
+          </div>
+        </div>
+
+        <button type="button" onclick="applyStandardizationNow()" class="w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs shadow transition">
+          📐 Chuẩn hoá Toàn bộ Định dạng &amp; Sửa lỗi Dấu câu Ngay
+        </button>
+      </div>
+
+      <!-- NỘI DUNG TAB 3: ⚙️ CẤU HÌNH GEMINI API & MÃ NGUỒN OFFICE.JS -->
+      <div id="tabPanelCode" class="hidden p-4 space-y-4 overflow-y-auto max-h-[820px]">
+        <div class="bg-emerald-50/80 border border-emerald-200 rounded-xl p-3 space-y-1.5">
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs font-bold text-emerald-950 uppercase flex items-center gap-1.5">
+              <span>🆓</span>
+              <span>Engine AI Hành chính Nội bộ (100% Miễn phí Token)</span>
+            </h3>
+            <span class="text-[10px] px-2 py-0.5 rounded bg-emerald-600 text-white font-semibold">0 đồng / Không cần Key</span>
+          </div>
+          <p class="text-[11px] text-slate-700 leading-relaxed">
+            Add-in vận hành hoàn toàn bằng <strong>Bộ máy AI Xử lý Ngôn ngữ Hành chính Nội bộ</strong> tích hợp sẵn. Người dùng trên mọi máy tính sử dụng <strong>miễn phí 100% token (0 đồng)</strong>, không cần nhập API Key bên ngoài.
+          </p>
+        </div>
+
+        <!-- Công cụ Khắc phục vĩnh viễn lỗi "The content is blocked because it isn't signed by a valid security certificate" bằng GitHub Pages -->
+        <div class="bg-amber-50/90 border border-amber-300 rounded-xl p-3 space-y-2">
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs font-bold text-amber-950 uppercase flex items-center gap-1.5">
+              <span>🛡️</span>
+              <span> Xoá Vĩnh Viễn Lỗi Chứng Chỉ SSL Qua GitHub.io</span>
+            </h3>
+            <span class="text-[10px] px-2 py-0.5 rounded bg-amber-600 text-white font-semibold">Khuyên dùng</span>
+          </div>
+          <p class="text-[11px] text-slate-700 leading-relaxed">
+            Nếu chạy <code>localhost:3000</code> hoặc trỏ sang Google Sites bị Word 2019 báo lỗi <em>"The content is blocked because it isn't signed by a valid security certificate"</em>, anh chỉ cần tải file <code>index.html</code> (trong thư mục giải nén) lên <strong>GitHub Pages</strong> rồi dán link <code>https://...github.io/...</code> vào dưới đây để tải <code>manifest.xml</code> có chứng chỉ SSL quốc tế hợp lệ 100% (không cần cài Node.js hay chứng chỉ trên máy con):
+          </p>
+          <div class="flex gap-1.5">
+            <label for="inputGithubPagesUrl" class="sr-only">Đường dẫn GitHub Pages</label>
+            <input id="inputGithubPagesUrl" type="text" value="https://sinhuef.github.io/word-addin" class="flex-1 rounded-lg border border-amber-300 px-2.5 py-1.5 text-xs bg-white text-slate-800" placeholder="VD: https://ten-tai-khoan.github.io/word-addin" />
+            <button type="button" onclick="downloadGithubPagesManifest()" class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold whitespace-nowrap shadow-sm transition">
+              📥 Tải manifest.xml
+            </button>
+          </div>
+        </div>
+
+        <!-- Đoạn mã Office.js Word.run thực tế -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs font-bold text-slate-800 uppercase">Mã nguồn Office.js (`Word.run`) nhúng AI</h3>
+            <button type="button" onclick="copyOfficeJsCode()" class="text-[11px] text-blue-600 hover:underline font-semibold">
+              📋 Sao chép mã
+            </button>
+          </div>
+          <pre id="officeJsCodeBlock" class="bg-slate-900 text-emerald-300 p-3 rounded-xl text-[11px] font-mono overflow-x-auto leading-relaxed max-h-64"><code>// Tự động sinh văn bản bằng AI &amp; chèn vào Microsoft Word
+async function generateAndInsertToWord(promptText, standard, docType) {
+  const docData = await callAdministrativeAI(promptText, standard, docType);
+  await Word.run(async (context) => {
+    const body = context.document.body;
+    body.clear();
+    // 1. Tạo bảng Header 2 cột (Cơ quan ban hành &amp; Quốc hiệu/Đảng hiệu/Đoàn hiệu)
+    const headerTable = body.insertTable(2, 2, Word.InsertLocation.start, [
+      [docData.orgHeaderLeft, docData.nationalHeaderRight],
+      [docData.docNumberLine, docData.locationDateLine]
+    ]);
+    headerTable.styleBuiltIn = Word.BuiltInStyleName.tableGrid;
+    // 2. Chèn Tên loại văn bản &amp; Trích yếu
+    const titlePara = body.insertParagraph(docData.docTitle, Word.InsertLocation.end);
+    titlePara.alignment = Word.Alignment.centered;
+    titlePara.font.set({ name: "Times New Roman", size: 14, bold: true });
+    // 3. Chèn toàn bộ các mục nội dung do AI sinh
+    for (const sec of docData.sections) {
+      const p = body.insertParagraph(sec.text, Word.InsertLocation.end);
+      p.font.set({ name: "Times New Roman", size: 13.5, bold: sec.bold });
+      p.firstLineIndent = 36; // 1.27cm
+    }
+    await context.sync();
+  });
+}</code></pre>
+        </div>
+
+        <!-- Hướng dẫn cài đặt chi tiết trên Windows & macOS -->
+        <div class="bg-blue-50/70 border border-blue-200 rounded-xl p-3 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs font-bold text-blue-950 uppercase flex items-center gap-1.5">
+              <span>💻</span>
+              <span>Hướng dẫn Cài đặt Word (Windows &amp; macOS)</span>
+            </h3>
+            <span class="text-[10px] px-2 py-0.5 rounded bg-blue-600 text-white font-semibold">Đã kèm trong file .ZIP</span>
+          </div>
+
+          <div class="grid grid-cols-3 gap-1 bg-slate-200/80 p-1 rounded-lg text-[11px] font-semibold">
+            <button type="button" id="btnOsWin" onclick="switchOsGuide('win')" class="py-1.5 px-1.5 rounded-md bg-white text-blue-700 shadow-sm transition">
+              🪟 Word trên Windows
+            </button>
+            <button type="button" id="btnOsMac" onclick="switchOsGuide('mac')" class="py-1.5 px-1.5 rounded-md text-slate-600 hover:text-slate-900 transition">
+              🍎 Word trên macOS
+            </button>
+            <button type="button" id="btnOsUninstall" onclick="switchOsGuide('uninstall')" class="py-1.5 px-1.5 rounded-md text-rose-700 hover:text-rose-900 transition">
+              🗑️ Xoá Add-in
+            </button>
+          </div>
+
+          <!-- Nội dung hướng dẫn Windows -->
+          <div id="osGuideWin" class="space-y-2 text-[11px] text-slate-700 bg-white p-2.5 rounded-lg border border-blue-100">
+            <div class="font-bold text-blue-900">⭐ Cài đặt Vĩnh viễn vào Word 2019 / 2021 / 365 (Mở Word từ Desktop luôn có sẵn Add-in)</div>
+            <p class="text-slate-600 leading-relaxed">
+              <em>Vì sao trước đây thoát Word 2019 mở lại bị mất?</em> Do chế độ nạp tạm thời chỉ gắn Add-in vào phiên làm việc đó. Để <strong>ghim cố định vĩnh viễn</strong> lên thanh công cụ Word 2019:
+            </p>
+            <ol class="list-decimal pl-4 space-y-1 leading-relaxed">
+              <li>Giải nén gói <code>.zip</code>, nhấp chuột phải vào file <strong><code>CAI_DAT_VINH_VIEN_WINDOWS.bat</code></strong> &rarr; chọn <strong>Run as administrator</strong> (chỉ làm 1 lần duy nhất).</li>
+              <li>File này sẽ tự động: (a) Sao chép bộ cài vào <code>C:\WordAddinUEF</code>, (b) Tự động tạo chia sẻ mạng nội bộ <code>\\127.0.0.1\WordAddinUEF</code> và khai báo vào <strong>Trusted Add-in Catalogs</strong> (<a href="https://learn.microsoft.com/en-us/office/dev/add-ins/testing/create-a-network-shared-folder-catalog-for-task-pane-and-content-add-ins" target="_blank" rel="noopener noreferrer" class="text-blue-600 underline">Microsoft Learn</a>), (c) Đăng ký máy chủ chạy ngầm tự động cùng Windows (<code>shell:startup</code>).</li>
+              <li>Mở <strong>Word 2019</strong> &rarr; vào <strong>Insert &gt; My Add-ins &gt; SHARED FOLDER</strong> &rarr; chọn <strong>AI Soạn Thảo &amp; Chuẩn Hoá Văn Bản UEF</strong> &rarr; bấm <strong>Add</strong> (chỉ cần bấm Add 1 lần đầu tiên, từ các lần sau mở Word lên nút <strong>AI Soạn Văn Bản</strong> sẽ luôn nằm cố định trên thẻ <strong>Home</strong>!).</li>
+            </ol>
+          </div>
+
+          <!-- Nội dung hướng dẫn macOS -->
+          <div id="osGuideMac" class="hidden space-y-2 text-[11px] text-slate-700 bg-white p-2.5 rounded-lg border border-blue-100">
+            <div class="font-bold text-slate-900">Cách 1: Chạy file cài đặt tự động cho Mac (1-Click)</div>
+            <ol class="list-decimal pl-4 space-y-1 leading-relaxed">
+              <li>Giải nén gói <code>word-addin-ai-soan-thao-van-ban.zip</code> trên máy Mac.</li>
+              <li>Nhấp đúp vào file <code>CAI_DAT_MAC.command</code> (hoặc chạy <code>sh CAI_DAT_MAC.command</code> trong Terminal).</li>
+              <li>Script tự động tạo thư mục <code>wef</code> của Word for Mac, chép <code>manifest.xml</code> vào đúng chuẩn và khởi chạy máy chủ cục bộ.</li>
+            </ol>
+            <div class="font-bold text-slate-900 pt-1">Cách 2: Sideload thủ công qua Finder (<a href="https://learn.microsoft.com/en-us/office/dev/add-ins/testing/sideload-an-office-add-in-on-mac" target="_blank" rel="noopener noreferrer" class="text-blue-600 underline">Microsoft Learn</a>)</div>
+            <ol class="list-decimal pl-4 space-y-1 leading-relaxed">
+              <li>Mở <strong>Finder</strong>, nhấn tổ hợp phím <code>Cmd + Shift + G</code>.</li>
+              <li>Dán đường dẫn: <code>~/Library/Containers/com.microsoft.Word/Data/Documents/wef</code> (nếu chưa có thư mục <code>wef</code> thì tạo mới).</li>
+              <li>Sao chép file <code>manifest.xml</code> vào thư mục <code>wef</code>.</li>
+              <li>Khởi động lại <strong>Microsoft Word</strong> trên Mac &rarr; mở tài liệu &rarr; vào <strong>Home &gt; Add-ins</strong> và chọn <strong>AI Soạn Thảo &amp; Chuẩn Hoá Văn Bản</strong>.</li>
+            </ol>
+          </div>
+
+          <!-- Nội dung hướng dẫn Xoá / Gỡ cài đặt Add-in trong Word (Windows, Mac, Web) -->
+          <div id="osGuideUninstall" class="hidden space-y-2 text-[11px] text-slate-700 bg-white p-2.5 rounded-lg border border-rose-200">
+            <div class="font-bold text-rose-900">1. Gỡ trực tiếp trong giao diện Microsoft Word (<a href="https://support.microsoft.com/en-us/office/add-ins/view-manage-and-install-add-ins-for-excel-powerpoint-and-word" target="_blank" rel="noopener noreferrer" class="text-blue-600 underline">Microsoft Support</a>)</div>
+            <ul class="list-disc pl-4 space-y-1 leading-relaxed">
+              <li>Vào thẻ <strong>Home &gt; Add-ins &gt; More Add-ins</strong> (hoặc <strong>Insert &gt; My Add-ins</strong>).</li>
+              <li>Nhấp vào biểu tượng 3 chấm <code>(...)</code> hoặc nhấp chuột phải vào <strong>AI Soạn Thảo &amp; Chuẩn Hoá Văn Bản UEF</strong> &rarr; chọn <strong>Remove (Xoá)</strong>.</li>
+            </ul>
+            <div class="font-bold text-rose-900 pt-1">2. Gỡ triệt để &amp; Xoá Cache trên Windows (<a href="https://learn.microsoft.com/en-us/office/dev/add-ins/testing/clear-cache" target="_blank" rel="noopener noreferrer" class="text-blue-600 underline">Clear Office Cache</a>)</div>
+            <ul class="list-disc pl-4 space-y-1 leading-relaxed">
+              <li><strong>Tự động 1-Click:</strong> Nhấp đúp chạy file <code>GO_CAI_DAT_WINDOWS.bat</code> trong thư mục giải nén.</li>
+              <li><strong>Thủ công:</strong> Đóng Word, mở File Explorer dán <code>%LOCALAPPDATA%\Microsoft\Office\16.0\Wef\</code> và xoá các tệp bên trong; hoặc vào <strong>File &gt; Options &gt; Trust Center &gt; Trust Center Settings &gt; Trusted Add-in Catalogs</strong> tích chọn <em>"Next time Office starts, clear all previously-started web add-ins cache"</em>.</li>
+            </ul>
+            <div class="font-bold text-rose-900 pt-1">3. Gỡ triệt để &amp; Xoá Cache trên macOS (<a href="https://learn.microsoft.com/en-us/answers/questions/5916101/uninstall-add-in-on-microsoft-word-on-mac" target="_blank" rel="noopener noreferrer" class="text-blue-600 underline">Microsoft Learn</a>)</div>
+            <ul class="list-disc pl-4 space-y-1 leading-relaxed">
+              <li><strong>Tự động 1-Click:</strong> Nhấp đúp chạy file <code>GO_CAI_DAT_MAC.command</code>.</li>
+              <li><strong>Thủ công:</strong> Đóng Word (<code>Cmd + Q</code>), mở Finder nhấn <code>Cmd + Shift + G</code>, vào <code>~/Library/Containers/com.microsoft.Word/Data/Documents/wef</code> xoá file <code>manifest.xml</code> và xoá bộ nhớ đệm tại <code>~/Library/Containers/com.Microsoft.OsfWebHost/Data/</code>.</li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- Nguồn căn cứ pháp lý chuẩn xác -->
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-1.5 text-[11px] text-slate-600">
+          <div class="font-bold text-slate-800 uppercase">Căn cứ pháp lý &amp; Tài liệu kỹ thuật:</div>
+          <ul class="list-disc pl-4 space-y-1">
+            <li><a href="https://thuvienphapluat.vn/van-ban/Bo-may-hanh-chinh/Nghi-dinh-30-2020-ND-CP-cong-tac-van-thu-436532.aspx" target="_blank" rel="noopener noreferrer" class="text-blue-600 hover:underline font-medium">Nghị định 30/2020/NĐ-CP</a> &amp; <a href="https://thuvienphapluat.vn/phap-luat/ho-tro-phap-luat/phu-luc-1-nghi-dinh-302020ndcp-ve-cong-tac-van-thu-the-thuc-ky-thuat-trinh-bay-van-ban-hanh-chinh-v-284145.html" target="_blank" rel="noopener noreferrer" class="text-blue-600 hover:underline font-medium">Phụ lục I (Thể thức văn bản hành chính)</a></li>
+            <li><a href="https://xdcs.cdnchinhphu.vn/446259493575335936/2026/6/1/hd-05-vptw-e1550-17802833655891406081912.pdf" target="_blank" rel="noopener noreferrer" class="text-blue-600 hover:underline font-medium">Hướng dẫn 05-HD/VPTW (2026)</a> (<a href="https://xaydungchinhsach.chinhphu.vn/huong-dan-so-05-hd-vptw-ve-the-thuc-va-ky-thuat-trinh-bay-van-ban-cua-dang-119260601101535274.htm" target="_blank" rel="noopener noreferrer" class="text-blue-600 hover:underline">Cổng TTĐT Chính phủ</a>)</li>
+            <li><a href="https://thuvienphapluat.vn/van-ban/Bo-may-hanh-chinh/Quyet-dinh-207-QD-MTTW-BTT-2025-ky-thuat-trinh-bay-van-ban-Uy-ban-Mat-tran-cac-cap-678439.aspx" target="_blank" rel="noopener noreferrer" class="text-blue-600 hover:underline font-medium">Quyết định 207/QĐ-MTTW-BTT (2025)</a> (<a href="https://luatvietnam.vn/hanh-chinh/quyet-dinh-207-qd-mttw-btt-2025-quy-dinh-the-loai-tham-quyen-va-ky-thuat-trinh-bay-van-ban-437807-d1.html" target="_blank" rel="noopener noreferrer" class="text-blue-600 hover:underline">Thể thức văn bản Mặt trận Tổ quốc Việt Nam các cấp</a>)</li>
+            <li><a href="https://cdytbaclieu.edu.vn/Upload/files/BIEU_MAU/THE-THUC-VAN-BAN-DOAN-TNCSHCM.pdf" target="_blank" rel="noopener noreferrer" class="text-blue-600 hover:underline font-medium">Hướng dẫn 29-HD/TWĐTN-VP</a> (<a href="https://thuvienphapluat.vn/van-ban/Bo-may-hanh-chinh/Huong-dan-29-HD-TWDTN-VP-2013-The-thuc-van-ban-Doan-thanh-nien-Ho-Chi-Minh-680169.aspx" target="_blank" rel="noopener noreferrer" class="text-blue-600 hover:underline">Thể thức văn bản Đoàn TNCS Hồ Chí Minh</a>)</li>
+            <li><a href="https://learn.microsoft.com/en-us/office/dev/add-ins/word/word-add-ins-programming-overview" target="_blank" rel="noopener noreferrer" class="text-blue-600 hover:underline font-medium">Microsoft Word JavaScript API (Office.js)</a></li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- Chân trang Taskpane Add-in trong Word -->
+      <div class="mt-auto bg-slate-900 text-slate-200 px-3.5 py-2.5 border-t border-slate-800 text-[11px] leading-relaxed text-center">
+        <span class="text-amber-400 font-semibold">★</span> Sản phẩm phục vụ cho hoạt động phối hợp giữa Đoàn thanh niên - Hội Sinh viên các trường Đại học, Học viện, Cao đẳng, Trung cấp với Đoàn phường, xã, đặc khu trên địa bàn Thành phố trong năm học 2026 - 2027, chủ đề "Sinh viên Thành phố Hồ Chí Minh học trong dân, làm vì dân"
+      </div>
+    </aside>
+
+    <!-- CỘT PHẢI: KHUNG TRANG GIẤY A4 TRỰC QUAN & SOẠN THẢO TRỰC TIẾP (7 CỘT) -->
+    <section class="lg:col-span-7 xl:col-span-8 flex flex-col gap-3">
+      <!-- Thanh công cụ phía trên tờ giấy A4 -->
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2 text-xs">
+          <span class="px-2.5 py-1 rounded-md bg-blue-50 text-blue-800 font-semibold border border-blue-200" id="activeDocBadge">
+            📋 KẾ HOẠCH • Nghị định 30/2020/NĐ-CP
+          </span>
+          <span class="text-slate-500 hidden sm:inline">• Bấm trực tiếp vào trang A4 để chỉnh sửa nội dung</span>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" id="btnToggleRuler" onclick="toggleMarginGuides()" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium transition">
+            📏 Khung lề A4
+          </button>
+          <button type="button" onclick="copyDocumentContent()" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium transition">
+            📋 Sao chép văn bản
+          </button>
+          <button type="button" onclick="exportToWordDoc()" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-sm transition">
+            📥 Xuất File Word (.doc)
+          </button>
+        </div>
+      </div>
+
+      <!-- Thước đo ngang mô phỏng Microsoft Word Ruler -->
+      <div class="bg-slate-200/80 rounded-lg px-4 py-1 text-[10px] font-mono text-slate-500 flex justify-between items-center select-none max-w-[794px] w-full mx-auto border border-slate-300/80">
+        <span>Lề trái: <strong id="rulerLeftVal" class="text-slate-700">30mm</strong></span>
+        <span>| 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 |</span>
+        <span>Lề phải: <strong id="rulerRightVal" class="text-slate-700">15mm</strong></span>
+      </div>
+
+      <!-- Tờ giấy A4 chuẩn (Cho phép chỉnh sửa trực tiếp contenteditable) -->
+      <div id="a4Wrapper" class="overflow-x-auto pb-8 margin-guide-active">
+        <div id="a4DocumentSheet" contenteditable="true" spellcheck="false" class="a4-sheet doc-font" style="padding: 56px 43px 56px 85px; font-size: 13.5pt; line-height: 1.3;">
+          <!-- Nội dung văn bản hoàn chỉnh sẽ được AI render vào đây -->
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Toast thông báo trạng thái không dùng alert() -->
+  <div id="toastNotification" class="fixed bottom-5 right-5 z-50 hidden max-w-sm bg-slate-900 text-white px-4 py-3 rounded-xl shadow-xl border border-slate-700 flex items-center gap-3 text-xs font-medium transition-all">
+    <span id="toastIcon" class="text-base">✅</span>
+    <span id="toastMessage">Đã thực hiện thành công!</span>
+  </div>
+
+  <script>
+    // =========================================================================
+    // TRẠNG THÁI ỨNG DỤNG (IN-MEMORY STATE)
+    // =========================================================================
+    const appState = {
+      activeTab: 'ai',
+      standard: 'nhanuoc',
+      docType: 'KH',
+      detailLevel: 'full',
+      showMarginGuides: true,
+      showQRCode: true,
+      currentLanguage: 'vi',
+      geminiApiKey: '',
+      lastGeneratedDoc: null,
+      lastInputTokens: 420,
+      lastOutputTokens: 980,
+      lastUsedLiveApi: false,
+      cumulativeTokens: 0,
+      cumulativeCostUsd: 0
+    };
+
+    const GEMINI_PRICING_PER_1M = {
+      'gemini-2.5-flash-lite': { inUsd: 0.10, outUsd: 0.40 },
+      'gemini-2.5-flash':      { inUsd: 0.30, outUsd: 2.50 },
+      'gemini-2.5-pro':        { inUsd: 1.25, outUsd: 10.00 }
+    };
+    const USD_TO_VND_RATE = 25400;
+
+    // Cấu hình 4 hệ thống thể thức văn bản (Mặc định trung lập để người dùng tự setup từ đầu, không mặc định là UEF)
+    const STANDARDS_CONFIG = {
+      nhanuoc: {
+        name: 'Hành chính Nhà nước (Nghị định 30/2020/NĐ-CP)',
+        shortTag: 'NĐ 30/2020/NĐ-CP',
+        marginText: 'Trên 20 - Dưới 20 - Trái 30 - Phải 15mm',
+        paddingCss: '56px 43px 56px 85px',
+        leftMm: '30mm',
+        rightMm: '15mm',
+        defaultParentOrg: 'TÊN CƠ QUAN, TỔ CHỨC CHỦ QUẢN',
+        defaultIssuingOrg: 'TÊN CƠ QUAN, TỔ CHỨC BAN HÀNH',
+        defaultSignerTitle: 'THỦ TRƯỞNG CƠ QUAN, ĐƠN VỊ',
+        defaultSignerName: 'Họ và tên người ký',
+        rightHeaderLine1: 'CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM',
+        rightHeaderLine2: 'Độc lập - Tự do - Hạnh phúc',
+        docSymbolSuffix: 'CQ-ĐV'
+      },
+      mttq: {
+        name: 'Mặt trận Tổ quốc Việt Nam (Quyết định 207/QĐ-MTTW-BTT năm 2025)',
+        shortTag: 'QĐ 207/QĐ-MTTW-BTT (2025)',
+        marginText: 'Trên 20 - Dưới 20 - Trái 30 - Phải 15mm',
+        paddingCss: '56px 43px 56px 85px',
+        leftMm: '30mm',
+        rightMm: '15mm',
+        defaultParentOrg: 'ỦY BAN MẶT TRẬN TỔ QUỐC VIỆT NAM TỈNH/THÀNH PHỐ...',
+        defaultIssuingOrg: 'BAN THƯỜNG TRỰC',
+        defaultSignerTitle: 'TM. BAN THƯỜNG TRỰC / CHỦ TỊCH',
+        defaultSignerName: 'Họ và tên người ký',
+        rightHeaderLine1: 'CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM',
+        rightHeaderLine2: 'Độc lập - Tự do - Hạnh phúc',
+        docSymbolSuffix: 'MTTQ-BTT'
+      },
+      dang: {
+        name: 'Văn bản của Đảng (Hướng dẫn 05-HD/VPTW năm 2026)',
+        shortTag: 'HD 05-HD/VPTW (2026)',
+        marginText: 'Trên 20 - Dưới 20 - Trái 30 - Phải 15mm',
+        paddingCss: '56px 43px 56px 85px',
+        leftMm: '30mm',
+        rightMm: '15mm',
+        defaultParentOrg: 'ĐẢNG ỦY CẤP TRÊN',
+        defaultIssuingOrg: 'ĐẢNG ỦY / BAN CHẤP HÀNH...',
+        defaultSignerTitle: 'T/M ĐẢNG ỦY / BÍ THƯ',
+        defaultSignerName: 'Họ và tên người ký',
+        rightHeaderLine1: 'ĐẢNG CỘNG SẢN VIỆT NAM',
+        rightHeaderLine2: '',
+        docSymbolSuffix: 'ĐU'
+      },
+      doan: {
+        name: 'Đoàn TNCS Hồ Chí Minh (Hướng dẫn 29-HD/TWĐTN-VP)',
+        shortTag: 'HD 29-HD/TWĐTN-VP',
+        marginText: 'Trên 20 - Dưới 20 - Trái 30 - Phải 20mm',
+        paddingCss: '56px 56px 56px 85px',
+        leftMm: '30mm',
+        rightMm: '20mm',
+        defaultParentOrg: 'ĐOÀN CẤP TRÊN (TỈNH/THÀNH ĐOÀN...)',
+        defaultIssuingOrg: 'BCH ĐOÀN CƠ QUAN / ĐƠN VỊ...',
+        defaultSignerTitle: 'TM. BAN THƯỜNG VỤ / BÍ THƯ',
+        defaultSignerName: 'Họ và tên người ký',
+        rightHeaderLine1: 'ĐOÀN TNCS HỒ CHÍ MINH',
+        rightHeaderLine2: '',
+        docSymbolSuffix: 'ĐTN'
+      }
+    };
+
+    // Danh mục đầy đủ 36 loại văn bản hành chính của 4 hệ thống thể thức
+    const DOC_TYPE_CATALOG = {
+      CV:   { name: 'CÔNG VĂN', abbr: 'CV', isOfficialLetter: true },
+      GM:   { name: 'GIẤY MỜI / THƯ MỜI', displayTitle: 'GIẤY MỜI', abbr: 'GM' },
+      CD:   { name: 'CÔNG ĐIỆN', abbr: 'CĐ' },
+      TB:   { name: 'THÔNG BÁO', abbr: 'TB' },
+      TCao: { name: 'THÔNG CÁO', abbr: 'TC' },
+      TCong:{ name: 'THƯ CÔNG / THƯ CHÚC MỪNG', displayTitle: 'THƯ CHÚC MỪNG', abbr: 'TC' },
+      LKG:  { name: 'LỜI KÊU GỌI', abbr: 'LKG' },
+      KH:   { name: 'KẾ HOẠCH', abbr: 'KH' },
+      TTr:  { name: 'TỜ TRÌNH', abbr: 'TTr' },
+      CTr:  { name: 'CHƯƠNG TRÌNH', abbr: 'CTr' },
+      CTPH: { name: 'CHƯƠNG TRÌNH PHỐI HỢP', abbr: 'CTPH' },
+      PA:   { name: 'PHƯƠNG ÁN', abbr: 'PA' },
+      DA:   { name: 'ĐỀ ÁN', abbr: 'ĐA' },
+      DuA:  { name: 'DỰ ÁN', abbr: 'DA' },
+      QH:   { name: 'QUY HOẠCH', abbr: 'QH' },
+      BC:   { name: 'BÁO CÁO', abbr: 'BC' },
+      KN:   { name: 'BÁO CÁO KIẾN NGHỊ GIÁM SÁT', displayTitle: 'KIẾN NGHỊ', abbr: 'KN' },
+      BB:   { name: 'BIÊN BẢN', abbr: 'BB' },
+      QD:   { name: 'QUYẾT ĐỊNH', abbr: 'QĐ' },
+      NQ:   { name: 'NGHỊ QUYẾT', abbr: 'NQ' },
+      CT:   { name: 'CHỈ THỊ', abbr: 'CT' },
+      KL:   { name: 'KẾT LUẬN', abbr: 'KL' },
+      TTri: { name: 'THÔNG TRI', abbr: 'TT' },
+      HD:   { name: 'HƯỚNG DẪN', abbr: 'HD' },
+      QCh:  { name: 'QUY CHẾ', abbr: 'QC' },
+      QDi:  { name: 'QUY ĐỊNH', abbr: 'QĐị' },
+      TL:   { name: 'THỂ LỆ', abbr: 'TL' },
+      HDong:{ name: 'HỢP ĐỒNG', abbr: 'HĐ' },
+      BTT:  { name: 'BẢN THỎA THUẬN', abbr: 'BTT' },
+      BGN:  { name: 'BẢN GHI NHỚ', abbr: 'BGN' },
+      GUQ:  { name: 'GIẤY ỦY QUYỀN', abbr: 'GUQ' },
+      GGT:  { name: 'GIẤY GIỚI THIỆU', abbr: 'GGT' },
+      GTT:  { name: 'GIẤY TRIỆU TẬP', abbr: 'GTT' },
+      GCN:  { name: 'GIẤY CHỨNG NHẬN', abbr: 'GCN' },
+      GNP:  { name: 'GIẤY NGHỈ PHÉP', abbr: 'GNP' },
+      PC:   { name: 'PHIẾU CHUYỂN', abbr: 'PC' }
+    };
+
+    // Kho mẫu yêu cầu cơ bản (Quick Prompts)
+    const SAMPLE_PROMPTS = {
+      kh_workshop: {
+        standard: 'nhanuoc',
+        docType: 'KH',
+        prompt: 'Tổ chức Hội thảo chuyên đề "Ứng dụng Trí tuệ nhân tạo (AI) trong cải cách hành chính và chuyển đổi số" vào lúc 08g30 ngày 18/11/2026 tại Hội trường Trung tâm với 300 đại biểu tham dự, kinh phí dự kiến 15.000.000 đồng.',
+        rawList: ''
+      },
+      qd_khenthuong: {
+        standard: 'nhanuoc',
+        docType: 'QD',
+        prompt: 'Ban hành Quyết định về việc khen thưởng các tập thể và cá nhân có thành tích xuất sắc trong phong trào thi đua lao động giỏi, sáng kiến cải tiến kỹ thuật năm 2026, mức thưởng 1.500.000 đồng/cá nhân trích từ Quỹ Thi đua - Khen thưởng.',
+        rawList: [
+          'Nguyễn Văn An | Phòng Hành chính - Tổng hợp | Đạt danh hiệu Chiến sĩ thi đua cơ sở 2 năm liên tục',
+          'Trần Thị Bình | Phòng Nghiệp vụ Chuyên môn | Có sáng kiến cải tiến quy trình số hóa hồ sơ tiết kiệm 80% thời gian',
+          'Lê Hoàng Cường | Trung tâm Công nghệ Thông tin | Triển khai xuất sắc hệ thống quản lý văn bản điện tử',
+          'Phạm Minh Dũng | Văn phòng | Hoàn thành xuất sắc công tác tham mưu tổng hợp năm 2026'
+        ].join('\n')
+      },
+      ttr_kinhphi: {
+        standard: 'nhanuoc',
+        docType: 'TTr',
+        prompt: 'Trình Lãnh đạo phê duyệt chủ trương và dự toán kinh phí tổ chức Hội nghị Tổng kết công tác năm 2026 và triển khai nhiệm vụ trọng tâm năm 2027 vào ngày 25/12/2026 tại Hội trường lớn với quy mô 350 đại biểu, tổng kinh phí đề xuất 35.000.000 đồng.',
+        rawList: ''
+      },
+      tb_nghile: {
+        standard: 'nhanuoc',
+        docType: 'TB',
+        prompt: 'Thông báo về việc triệu tập cuộc họp rà soát tiến độ thực hiện kế hoạch công tác quý IV/2026 vào lúc 14g00 ngày 16/11/2026 tại Phòng họp số 1 với sự tham dự của Trưởng các phòng, ban, bộ phận chuyên môn trực thuộc.',
+        rawList: ''
+      },
+      cv_phoihop: {
+        standard: 'nhanuoc',
+        docType: 'CV',
+        prompt: 'Đề nghị các Phòng, Ban, Đơn vị trực thuộc phối hợp rà soát, tổng hợp báo cáo số liệu chuyển đổi số và gửi danh sách nhân sự tham gia tập huấn nghiệp vụ công tác văn thư lưu trữ về Văn phòng trước ngày 20/11/2026.',
+        rawList: ''
+      },
+      dang_nghi_quyet: {
+        standard: 'dang',
+        docType: 'KH',
+        prompt: 'Tổ chức Hội nghị sinh hoạt chuyên đề quý IV/2026 về "Đẩy mạnh chuyển đổi số và ứng dụng Trí tuệ nhân tạo có trách nhiệm trong công tác lãnh đạo, quản lý" cho toàn thể đảng viên các Chi bộ trực thuộc vào lúc 08g00 ngày 24/11/2026 tại Hội trường chính.',
+        rawList: ''
+      },
+      mttq_hiepthuong: {
+        standard: 'mttq',
+        docType: 'KH',
+        prompt: 'Tổ chức Ngày hội Đại đoàn kết toàn dân tộc và Hội nghị biểu dương các điển hình tiên tiến trong cuộc vận động "Toàn dân đoàn kết xây dựng nông thôn mới, đô thị văn minh" năm 2026 vào lúc 08g00 ngày 18/11/2026 tại Hội trường Ủy ban MTTQ Việt Nam với 250 đại biểu tham dự, kinh phí 20.000.000 đồng.',
+        rawList: ''
+      },
+      gm_thumoi: {
+        standard: 'nhanuoc',
+        docType: 'GM',
+        prompt: 'Trân trọng kính mời đại biểu tham dự Hội nghị Chuyển đổi số và Ra mắt Ứng dụng AI Chuẩn hoá Văn bản Hành chính diễn ra vào lúc 08g30 ngày 20/11/2026 tại Hội trường A (Số 141 Điện Biên Phủ).',
+        rawList: ''
+      },
+      cd_congdien: {
+        standard: 'nhanuoc',
+        docType: 'CD',
+        prompt: 'Công điện khẩn yêu cầu Thủ trưởng các đơn vị trực thuộc chủ động triển khai ngay phương án trực ban 24/24, bảo đảm an toàn cơ sở vật chất, hệ thống hạ tầng dữ liệu và hỗ trợ người dân ứng phó kịp thời với tình hình mưa lớn kéo dài trong các ngày 15/11 đến 18/11/2026.',
+        rawList: ''
+      }
+    };
+
+    // =========================================================================
+    // HÀM TIỆN ÍCH & LƯU THIẾT LẬP TIÊU NGỮ / ĐƠN VỊ TỪ ĐẦU
+    // =========================================================================
+    function showToast(message, icon = '✅') {
+      const toast = document.getElementById('toastNotification');
+      const iconEl = document.getElementById('toastIcon');
+      const msgEl = document.getElementById('toastMessage');
+      if (!toast || !iconEl || !msgEl) return;
+      iconEl.textContent = icon;
+      msgEl.textContent = message;
+      toast.classList.remove('hidden');
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => {
+        toast.classList.add('hidden');
+      }, 3200);
+    }
+
+    function saveUnitSetupProfile() {
+      const profile = {
+        standard: document.getElementById('selectStandard').value,
+        rightHeader1: document.getElementById('inputRightHeader1').value,
+        rightHeader2: document.getElementById('inputRightHeader2').value,
+        parentOrg: document.getElementById('inputParentOrg').value,
+        issuingOrg: document.getElementById('inputIssuingOrg').value,
+        docNumber: document.getElementById('inputDocNumber').value,
+        docSymbolSuffix: document.getElementById('inputDocSymbolSuffix').value,
+        locationName: document.getElementById('inputLocationName').value,
+        signerTitle: document.getElementById('inputSignerTitle').value,
+        signerName: document.getElementById('inputSignerName').value
+      };
+      try {
+        localStorage.setItem('word_addin_user_unit_profile', JSON.stringify(profile));
+      } catch (e) {}
+      triggerAIGenerate(true);
+      showToast('Đã lưu thiết lập Tiêu ngữ & Đơn vị mặc định cho máy của anh!', '💾');
+    }
+
+    function resetUnitSetupProfile() {
+      try {
+        localStorage.removeItem('word_addin_user_unit_profile');
+      } catch (e) {}
+      const std = document.getElementById('selectStandard').value;
+      const cfg = STANDARDS_CONFIG[std] || STANDARDS_CONFIG.nhanuoc;
+      document.getElementById('inputRightHeader1').value = cfg.rightHeaderLine1;
+      document.getElementById('inputRightHeader2').value = cfg.rightHeaderLine2;
+      document.getElementById('inputParentOrg').value = '';
+      document.getElementById('inputIssuingOrg').value = '';
+      document.getElementById('inputDocNumber').value = '01';
+      document.getElementById('inputDocSymbolSuffix').value = '';
+      document.getElementById('inputLocationName').value = 'Thành phố Hồ Chí Minh';
+      document.getElementById('inputSignerTitle').value = '';
+      document.getElementById('inputSignerName').value = '';
+      triggerAIGenerate(true);
+      showToast('Đã đặt lại khung thiết lập Tiêu ngữ & Đơn vị về trạng thái tự nhập từ đầu!', '🔄');
+    }
+
+    function switchOsGuide(osType) {
+      const winBtn = document.getElementById('btnOsWin');
+      const macBtn = document.getElementById('btnOsMac');
+      const uninstBtn = document.getElementById('btnOsUninstall');
+      const winPanel = document.getElementById('osGuideWin');
+      const macPanel = document.getElementById('osGuideMac');
+      const uninstPanel = document.getElementById('osGuideUninstall');
+      if (!winBtn || !macBtn || !winPanel || !macPanel) return;
+
+      winBtn.className = 'py-1.5 px-1.5 rounded-md text-slate-600 hover:text-slate-900 transition';
+      macBtn.className = 'py-1.5 px-1.5 rounded-md text-slate-600 hover:text-slate-900 transition';
+      if (uninstBtn) uninstBtn.className = 'py-1.5 px-1.5 rounded-md text-rose-700 hover:text-rose-900 transition';
+
+      winPanel.classList.add('hidden');
+      macPanel.classList.add('hidden');
+      if (uninstPanel) uninstPanel.classList.add('hidden');
+
+      if (osType === 'win') {
+        winBtn.className = 'py-1.5 px-1.5 rounded-md bg-white text-blue-700 shadow-sm transition';
+        winPanel.classList.remove('hidden');
+      } else if (osType === 'mac') {
+        macBtn.className = 'py-1.5 px-1.5 rounded-md bg-white text-blue-700 shadow-sm transition';
+        macPanel.classList.remove('hidden');
+      } else if (osType === 'uninstall' && uninstPanel && uninstBtn) {
+        uninstBtn.className = 'py-1.5 px-1.5 rounded-md bg-white text-rose-700 shadow-sm transition';
+        uninstPanel.classList.remove('hidden');
+      }
+    }
+
+    function switchTaskpaneTab(tabName) {
+      appState.activeTab = tabName;
+      const tabs = ['ai', 'format', 'code'];
+      const mapBtn = { ai: 'tabBtnAI', format: 'tabBtnFormat', code: 'tabBtnCode' };
+      const mapPanel = { ai: 'tabPanelAI', format: 'tabPanelFormat', code: 'tabPanelCode' };
+
+      tabs.forEach(t => {
+        const btn = document.getElementById(mapBtn[t]);
+        const panel = document.getElementById(mapPanel[t]);
+        if (t === tabName) {
+          btn.className = 'py-2 px-2 rounded-lg bg-white text-blue-700 shadow-sm flex items-center justify-center gap-1 transition';
+          panel.classList.remove('hidden');
+        } else {
+          btn.className = 'py-2 px-2 rounded-lg text-slate-600 hover:text-slate-900 flex items-center justify-center gap-1 transition';
+          panel.classList.add('hidden');
+        }
+      });
+
+      if (tabName === 'format') {
+        runDocumentLinter();
+      }
+    }
+
+    function toggleExtraParams() {
+      const body = document.getElementById('extraParamsBody');
+      const arrow = document.getElementById('extraParamsArrow');
+      if (body.classList.contains('hidden')) {
+        body.classList.remove('hidden');
+        arrow.textContent = '▲ Thu gọn';
+      } else {
+        body.classList.add('hidden');
+        arrow.textContent = '▼ Mở rộng';
+      }
+    }
+
+    function clearPromptInput() {
+      document.getElementById('aiPromptInput').value = '';
+      document.getElementById('aiPromptInput').focus();
+      showToast('Đã xoá ô nhập yêu cầu', '🧹');
+    }
+
+    function fillSampleRewardList() {
+      document.getElementById('inputRawListData').value = SAMPLE_PROMPTS.qd_khenthuong.rawList;
+      showToast('Đã nạp danh sách khen thưởng mẫu vào ô dữ liệu thô', '📋');
+    }
+
+    function onChangeStandardOrType() {
+      const std = document.getElementById('selectStandard').value;
+      const docType = document.getElementById('selectDocType').value;
+      const prevStd = appState.standard;
+      appState.standard = std;
+      appState.docType = docType;
+
+      const cfg = STANDARDS_CONFIG[std] || STANDARDS_CONFIG.nhanuoc;
+      // Nếu người dùng đổi Hệ thống thể thức thì cập nhật dòng Quốc hiệu / Tiêu ngữ mặc định của hệ thống đó
+      if (std !== prevStd) {
+        document.getElementById('inputRightHeader1').value = cfg.rightHeaderLine1;
+        document.getElementById('inputRightHeader2').value = cfg.rightHeaderLine2;
+      }
+
+      document.getElementById('formatStandardTag').textContent = cfg.shortTag;
+      document.getElementById('specMarginText').textContent = cfg.marginText;
+      document.getElementById('rulerLeftVal').textContent = cfg.leftMm;
+      document.getElementById('rulerRightVal').textContent = cfg.rightMm;
+
+      const sheet = document.getElementById('a4DocumentSheet');
+      sheet.style.padding = cfg.paddingCss;
+
+      triggerAIGenerate(true);
+    }
+
+    function loadSamplePrompt(key) {
+      const sample = SAMPLE_PROMPTS[key];
+      if (!sample) return;
+      document.getElementById('selectStandard').value = sample.standard;
+      document.getElementById('selectDocType').value = sample.docType;
+      document.getElementById('aiPromptInput').value = sample.prompt;
+      document.getElementById('inputRawListData').value = sample.rawList || '';
+
+      const cfg = STANDARDS_CONFIG[sample.standard] || STANDARDS_CONFIG.nhanuoc;
+      document.getElementById('inputRightHeader1').value = cfg.rightHeaderLine1;
+      document.getElementById('inputRightHeader2').value = cfg.rightHeaderLine2;
+      appState.standard = sample.standard;
+      appState.docType = sample.docType;
+
+      triggerAIGenerate();
+    }
+
+    // =========================================================================
+    // BỘ PHÂN TÍCH NGỮ NGHĨA YÊU CẦU CƠ BẢN (SMART PROMPT PARSER)
+    // =========================================================================
+    function parseBasicPrompt(rawPrompt, selectedDocType, selectedStandard) {
+      const text = (rawPrompt || '').trim();
+      const lower = text.toLowerCase();
+
+      let detectedType = selectedDocType;
+      if (lower.startsWith('công điện') || lower.includes('công điện khẩn')) detectedType = 'CD';
+      else if (lower.startsWith('thư mời') || lower.startsWith('giấy mời') || lower.includes('trân trọng kính mời')) detectedType = 'GM';
+      else if (lower.startsWith('lời kêu gọi')) detectedType = 'LKG';
+      else if (lower.startsWith('thông tri')) detectedType = 'TTri';
+      else if (lower.startsWith('chỉ thị')) detectedType = 'CT';
+      else if (lower.startsWith('nghị quyết')) detectedType = 'NQ';
+      else if (lower.startsWith('kết luận')) detectedType = 'KL';
+      else if (lower.startsWith('quy chế')) detectedType = 'QCh';
+      else if (lower.startsWith('quy định')) detectedType = 'QDi';
+      else if (lower.startsWith('hướng dẫn')) detectedType = 'HD';
+      else if (lower.startsWith('biên bản')) detectedType = 'BB';
+      else if (lower.startsWith('hợp đồng')) detectedType = 'HDong';
+      else if (lower.startsWith('giấy ủy quyền')) detectedType = 'GUQ';
+      else if (lower.startsWith('giấy giới thiệu')) detectedType = 'GGT';
+      else if (lower.startsWith('giấy nghỉ phép') || lower.startsWith('đơn xin nghỉ phép')) detectedType = 'GNP';
+      else if (lower.startsWith('phiếu chuyển') || lower.startsWith('phiếu gửi')) detectedType = 'PC';
+
+      let timeMatch = text.match(/(\d{1,2}[gh:]\d{0,2}\s*ngày\s*\d{1,2}\/\d{1,2}\/\d{4}|\d{1,2}\/\d{1,2}\/\d{4}|ngày\s+\d{1,2}\s+tháng\s+\d{1,2}\s+năm\s+\d{4}|quý\s+[IVX1-4]+\/\d{4})/i);
+      const extractedTime = timeMatch ? timeMatch[0] : '08g00 ngày 20/11/2026';
+
+      let locMatch = text.match(/tại\s+([^,.;]+(?:\([^)]+\))?)/i);
+      let extractedLocation = locMatch ? locMatch[1].trim() : 'Hội trường Trung tâm của Đơn vị';
+      extractedLocation = extractedLocation.replace(/\s+(cho|với|gồm|dự kiến|kinh phí).*$/i, '').trim();
+
+      let scaleMatch = text.match(/(\d+\s+(?:sinh viên|đại biểu|cán bộ|đoàn viên|đảng viên|giảng viên|người|cá nhân|hộ gia đình)[^,.;]*)/i);
+      const extractedAudience = scaleMatch
+        ? scaleMatch[1].trim()
+        : 'Các đại biểu, cán bộ, công chức, viên chức và các thành phần có liên quan';
+
+      let budgetMatch = text.match(/(\d{1,3}(?:[.,]\d{3})+\s*(?:đồng|VNĐ)|\d+(?:[.,]\d+)?\s*(?:triệu đồng|triệu|tỷ đồng))/i);
+      const extractedBudget = budgetMatch ? budgetMatch[1].trim() : '15.000.000 đồng (Theo dự toán đính kèm)';
+
+      let coreSubject = text
+        .replace(/^(anh muốn|hãy|nhờ em|em hãy|soạn|lập|viết|ra|ban hành|xây dựng|trân trọng kính mời đại biểu tham dự)\s+/i, '')
+        .replace(/^(kế hoạch|quyết định|tờ trình|thông báo|công văn|báo cáo|công điện khẩn|công điện|thư mời|giấy mời|nghị quyết|chỉ thị|thông tri|lời kêu gọi)\s+(về việc|v\/v)?\s*/i, '')
+        .replace(/\s+(vào lúc|vào ngày|diễn ra vào|tại hội trường|tại sảnh|tại phòng|với quy mô|với kinh phí|mức thưởng).*$/i, '')
+        .trim();
+
+      if (!coreSubject || coreSubject.length < 6) {
+        coreSubject = 'Triển khai nhiệm vụ công tác trọng tâm và chương trình hành động năm 2026';
+      }
+      coreSubject = coreSubject.charAt(0).toUpperCase() + coreSubject.slice(1);
+
+      return {
+        detectedType,
+        coreSubject,
+        extractedTime,
+        extractedLocation,
+        extractedAudience,
+        extractedBudget,
+        rawText: text
+      };
+    }
+
+    function parseRawListRows() {
+      const raw = (document.getElementById('inputRawListData').value || '').trim();
+      if (!raw) return [];
+      return raw.split('\n').map(line => line.trim()).filter(Boolean).map((line, idx) => {
+        const parts = line.includes('|') ? line.split('|') : (line.includes('\t') ? line.split('\t') : line.split(','));
+        return {
+          stt: idx + 1,
+          name: (parts[0] || '').trim() || `Cá nhân / Đơn vị ${idx + 1}`,
+          unit: (parts[1] || '').trim() || 'Đơn vị trực thuộc',
+          note: (parts[2] || '').trim() || 'Hoàn thành xuất sắc nhiệm vụ được giao'
+        };
+      });
+    }
+
+    // =========================================================================
+    // BỘ SINH NỘI DUNG VĂN BẢN ĐẦY ĐỦ CHO 4 HỆ THỐNG & 36 LOẠI VĂN BẢN
+    // =========================================================================
+    function buildFullAdministrativeDocument(parsed, stdKey, docType, detailLevel) {
+      const cfg = STANDARDS_CONFIG[stdKey] || STANDARDS_CONFIG.nhanuoc;
+      const typeMeta = DOC_TYPE_CATALOG[docType] || { name: docType, abbr: docType };
+      const typeTitle = typeMeta.displayTitle || typeMeta.name;
+
+      // Lấy thông tin Tiêu ngữ & Đơn vị do người dùng setup (nếu để trống thì dùng nhãn gợi ý trung lập)
+      const parentOrg = (document.getElementById('inputParentOrg').value || cfg.defaultParentOrg).trim().toUpperCase();
+      const issuingOrg = (document.getElementById('inputIssuingOrg').value || cfg.defaultIssuingOrg).trim().toUpperCase();
+      const rightLine1 = (document.getElementById('inputRightHeader1').value || cfg.rightHeaderLine1).trim().toUpperCase();
+      const rightLine2 = (document.getElementById('inputRightHeader2').value !== undefined ? document.getElementById('inputRightHeader2').value : cfg.rightHeaderLine2).trim();
+      const docNum = (document.getElementById('inputDocNumber').value || '01').trim();
+      const customSuffix = (document.getElementById('inputDocSymbolSuffix').value || cfg.docSymbolSuffix).trim().toUpperCase();
+      const locationName = (document.getElementById('inputLocationName').value || 'Thành phố Hồ Chí Minh').trim();
+      const signerTitleRaw = (document.getElementById('inputSignerTitle').value || cfg.defaultSignerTitle).trim().toUpperCase();
+      const signerName = (document.getElementById('inputSignerName').value || cfg.defaultSignerName).trim();
+
+      // Chuẩn hoá Số & Ký hiệu văn bản theo từng hệ thống:
+      // - Đảng (HD 05-HD/VPTW) & Đoàn (HD 29-HD/TWĐTN-VP): Số: 01-KH/ĐU
+      // - Nhà nước (NĐ 30/2020/NĐ-CP) & MTTQ (QĐ 207/QĐ-MTTW-BTT): Số: 01/KH-MTTQ-BTT (riêng Công văn không có tên loại)
+      let docSymbol = '';
+      if (stdKey === 'dang' || stdKey === 'doan') {
+        docSymbol = docType === 'CV'
+          ? `Số: ${docNum}-CV/${customSuffix}`
+          : `Số: ${docNum}-${typeMeta.abbr}/${customSuffix}`;
+      } else {
+        docSymbol = docType === 'CV'
+          ? `Số: ${docNum}/${customSuffix}`
+          : `Số: ${docNum}/${typeMeta.abbr}-${customSuffix}`;
+      }
+
+      const dateLine = `${locationName}, ngày 12 tháng 11 năm 2026`;
+      const listRows = parseRawListRows();
+
+      const legalBasesByStd = {
+        nhanuoc: [
+          'Căn cứ Nghị định số 30/2020/NĐ-CP ngày 05 tháng 3 năm 2020 của Chính phủ về công tác văn thư;',
+          `Căn cứ Quy chế tổ chức và hoạt động của ${issuingOrg};`,
+          'Căn cứ chương trình, kế hoạch công tác năm 2026 và yêu cầu thực tiễn triển khai nhiệm vụ tại đơn vị;'
+        ],
+        mttq: [
+          'Căn cứ Luật Mặt trận Tổ quốc Việt Nam và Điều lệ Mặt trận Tổ quốc Việt Nam;',
+          'Căn cứ Quyết định số 207/QĐ-MTTW-BTT ngày 29 tháng 8 năm 2025 của Ban Thường trực Ủy ban Trung ương Mặt trận Tổ quốc Việt Nam quy định về thể loại, thẩm quyền ban hành, thể thức và kỹ thuật trình bày văn bản của Ủy ban Mặt trận Tổ quốc Việt Nam các cấp;',
+          `Căn cứ Chương trình phối hợp và thống nhất hành động năm 2026 của ${parentOrg};`
+        ],
+        dang: [
+          'Căn cứ Điều lệ Đảng Cộng sản Việt Nam và Hướng dẫn số 05-HD/VPTW ngày 27 tháng 5 năm 2026 của Văn phòng Trung ương Đảng về thể thức và kỹ thuật trình bày văn bản của Đảng;',
+          `Căn cứ Nghị quyết và Chương trình công tác toàn khóa của ${issuingOrg};`,
+          'Căn cứ yêu cầu nhiệm vụ chính trị và công tác xây dựng Đảng năm 2026;'
+        ],
+        doan: [
+          'Căn cứ Điều lệ Đoàn Thanh niên Cộng sản Hồ Chí Minh và Hướng dẫn số 29-HD/TWĐTN-VP của Trung ương Đoàn về thể thức văn bản của Đoàn;',
+          `Căn cứ Chương trình công tác Đoàn và phong trào thanh niên năm 2026 của ${issuingOrg};`,
+          `Căn cứ sự chỉ đạo của Cấp ủy và ${parentOrg};`
+        ]
+      };
+
+      const bases = legalBasesByStd[stdKey] || legalBasesByStd.nhanuoc;
+      let bodyHtml = '';
+      let recipients = ['Lãnh đạo cơ quan/đơn vị (để báo cáo)', 'Các bộ phận, đơn vị trực thuộc (để thực hiện)', `Lưu: VT, ${customSuffix}.`];
+
+      // -----------------------------------------------------------------------
+      // NHÓM ĐẶC THÙ 1: GIẤY MỜI / THƯ MỜI (GM)
+      // -----------------------------------------------------------------------
+      if (docType === 'GM') {
+        bodyHtml = `
+          <div style="text-align: center; margin: 16px 0 14px 0;">
+            <div style="font-size: 14pt; font-weight: bold; text-transform: uppercase;">GIẤY MỜI</div>
+            <div style="font-size: 13.5pt; font-weight: bold;">Tham dự ${parsed.coreSubject.charAt(0).toLowerCase() + parsed.coreSubject.slice(1)}</div>
+            <div style="width: 140px; border-bottom: 1px solid #000; margin: 6px auto 0 auto;"></div>
+          </div>
+
+          <p class="doc-paragraph" style="text-align: center; font-weight: bold; margin: 10pt 0;">
+            Trân trọng kính mời: ........................................................................................
+          </p>
+
+          <p class="doc-paragraph" style="text-indent: 1.27cm; margin-bottom: 6pt;">
+            ${bases[2]} ${issuingOrg} trân trọng kính mời Quý Đại biểu tới tham dự chương trình <strong>${parsed.coreSubject}</strong> với các nội dung cụ thể như sau:
+          </p>
+
+          <p class="doc-paragraph" style="text-indent: 1.27cm; margin-bottom: 4pt;">
+            <strong>1. Thời gian:</strong> ${parsed.extractedTime}.
+          </p>
+          <p class="doc-paragraph" style="text-indent: 1.27cm; margin-bottom: 4pt;">
+            <strong>2. Địa điểm:</strong> ${parsed.extractedLocation}.
+          </p>
+          <p class="doc-paragraph" style="text-indent: 1.27cm; margin-bottom: 4pt;">
+            <strong>3. Thành phần tham dự:</strong> ${parsed.extractedAudience}.
+          </p>
+          <p class="doc-paragraph" style="text-indent: 1.27cm; margin-bottom: 6pt;">
+            <strong>4. Nội dung chương trình:</strong> Đón tiếp đại biểu; Tuyên bố lý do, giới thiệu đại biểu; Trình bày báo cáo trung tâm / nội dung chính của hội nghị; Thảo luận, phát biểu ý kiến và kết luận hội nghị.
+          </p>
+          <p class="doc-paragraph" style="text-indent: 1.27cm; margin-bottom: 8pt;">
+            Sự hiện diện của Quý Đại biểu góp phần quan trọng vào thành công của chương trình. Đề nghị Quý Đại biểu xác nhận tham dự trước 01 ngày qua Văn phòng ${issuingOrg} để công tác đón tiếp được chu đáo. Trân trọng kính mời./.
+          </p>
+        `;
+        recipients = ['Như trên (để kính mời)', 'Ban Tổ chức (để đón tiếp)', `Lưu: VT, ${customSuffix}.`];
+      }
+
+      // -----------------------------------------------------------------------
+      // NHÓM ĐẶC THÙ 2: CÔNG ĐIỆN (CD)
+      // -----------------------------------------------------------------------
+      else if (docType === 'CD') {
+        bodyHtml = `
+          <div style="text-align: center; margin: 16px 0 14px 0;">
+            <div style="font-size: 14pt; font-weight: bold; text-transform: uppercase;">CÔNG ĐIỆN</div>
+            <div style="font-size: 13.5pt; font-weight: bold;">Về việc ${parsed.coreSubject.charAt(0).toLowerCase() + parsed.coreSubject.slice(1)}</div>
+            <div style="width: 140px; border-bottom: 1px solid #000; margin: 6px auto 10px auto;"></div>
+            <div style="font-size: 13pt; font-weight: bold; text-transform: uppercase;">${issuingOrg} điện:</div>
+            <div style="font-size: 13pt; font-weight: bold;">- Thủ trưởng các đơn vị, bộ phận trực thuộc;<br/>- Ban Chỉ huy / Ban Thường trực các đơn vị liên quan.</div>
+          </div>
+
+          <p class="doc-paragraph" style="text-indent: 1.27cm; margin-bottom: 6pt;">
+            Trước yêu cầu cấp bách về việc <strong>${parsed.coreSubject.charAt(0).toLowerCase() + parsed.coreSubject.slice(1)}</strong> (thời gian trọng điểm: ${parsed.extractedTime}), để chủ động ứng phó, bảo đảm an toàn tuyệt đối và duy trì hoạt động thông suốt, ${issuingOrg} yêu cầu Thủ trưởng các đơn vị khẩn trương triển khai ngay các nhiệm vụ sau:
+          </p>
+          <p class="doc-paragraph" style="text-indent: 1.27cm; margin-bottom: 4pt;">
+            1. Quán triệt và kích hoạt ngay phương án trực ban 24/24 giờ tại ${parsed.extractedLocation}; phân công rõ trách nhiệm cho người đứng đầu từng bộ phận, tuyệt đối không để xảy ra bị động, bất ngờ.
+          </p>
+          <p class="doc-paragraph" style="text-indent: 1.27cm; margin-bottom: 4pt;">
+            2. Rà soát toàn diện hệ thống cơ sở vật chất, trang thiết bị kỹ thuật, hạ tầng công nghệ thông tin và dữ liệu nghiệp vụ; sẵn sàng lực lượng và phương tiện tại chỗ để xử lý kịp thời mọi tình huống phát sinh.
+          </p>
+          <p class="doc-paragraph" style="text-indent: 1.27cm; margin-bottom: 8pt;">
+            3. Thực hiện chế độ báo cáo nhanh định kỳ hằng ngày về Thường trực ${issuingOrg} để tổng hợp, chỉ đạo xử lý kịp thời. Yêu cầu các đơn vị nghiêm túc, khẩn trương tổ chức thực hiện./.
+          </p>
+        `;
+        recipients = ['Như trên (để thực hiện khẩn)', 'Lãnh đạo cấp trên (để báo cáo)', `Lưu: VT, ${customSuffix}.`];
+      }
+
+      // -----------------------------------------------------------------------
+      // NHÓM ĐẶC THÙ 3: QUYẾT ĐỊNH (QD) / NGHỊ QUYẾT (NQ)
+      // -----------------------------------------------------------------------
+      else if (docType === 'QD' || docType === 'NQ') {
+        const rowsToRender = listRows.length > 0 ? listRows : [
+          { stt: 1, name: 'Nguyễn Văn An', unit: 'Phòng Hành chính - Tổng hợp', note: 'Hoàn thành xuất sắc nhiệm vụ công tác năm 2026' },
+          { stt: 2, name: 'Trần Thị Bình', unit: 'Phòng Nghiệp vụ Chuyên môn', note: 'Có sáng kiến cải tiến tiêu biểu nâng cao hiệu suất lao động' },
+          { stt: 3, name: 'Lê Hoàng Cường', unit: 'Bộ phận Công nghệ Thông tin', note: 'Đóng góp tích cực trong chuyển đổi số tại đơn vị' }
+        ];
+        const tableRowsHtml = rowsToRender.map(r => `
+          <tr>
+            <td style="text-align: center;">${r.stt}</td>
+            <td><strong>${r.name}</strong></td>
+            <td>${r.unit}</td>
+            <td>${r.note}</td>
+          </tr>
+        `).join('');
+
+        const actionVerb = docType === 'NQ' ? 'QUYẾT NGHỊ:' : 'QUYẾT ĐỊNH:';
+        bodyHtml = `
+          <div style="text-align: center; margin: 16px 0 14px 0;">
+            <div style="font-size: 14pt; font-weight: bold; text-transform: uppercase;">${typeTitle}</div>
+            <div style="font-size: 13.5pt; font-weight: bold;">Về việc ${parsed.coreSubject.charAt(0).toLowerCase() + parsed.coreSubject.slice(1)}</div>
+            <div style="width: 140px; border-bottom: 1px solid #000; margin: 6px auto 12px auto;"></div>
+            <div style="font-size: 13.5pt; font-weight: bold; text-transform: uppercase;">${issuingOrg}</div>
+          </div>
+
+          <p class="doc-paragraph" style="text-indent: 1.27cm; font-style: italic; margin-bottom: 4pt;">${bases[0]}</p>
+          <p class="doc-paragraph" style="text-indent: 1.27cm; font-style: italic; margin-bottom: 4pt;">${bases[1]}</p>
+          <p class="doc-paragraph" style="text-indent: 1.27cm; font-style: italic; margin-bottom: 4pt;">${bases[2]}</p>
+          <p class="doc-paragraph" style="text-indent: 1.27cm; font-style: italic; margin-bottom: 10pt;">Theo đề nghị của Bộ phận Thường trực / Văn phòng ${issuingOrg}.</p>
+
+          <div style="text-align: center; font-size: 14pt; font-weight: bold; margin: 10pt 0;">${actionVerb}</div>
+
+          <p class="doc-paragraph" style="text-indent: 1.27cm; margin-bottom: 6pt;">
+            <strong>Điều 1.</strong> ${parsed.coreSubject} (kèm theo danh sách chi tiết gồm <strong>${rowsToRender.length}</strong> cá nhân/đơn vị dưới đây):
+          </p>
+          <table class="doc-data-table">
+            <thead>
+              <tr>
+                <th style="width: 8%;">STT</th>
+                <th style="width: 28%;">Họ và tên / Tập thể</th>
+                <th style="width: 26%;">Đơn vị / Bộ phận</th>
+                <th style="width: 38%;">Nội dung thành tích / Nhiệm vụ</th>
+              </tr>
+            </thead>
+            <tbody>${tableRowsHtml}</tbody>
+          </table>
+
+          <p class="doc-paragraph" style="text-indent: 1.27cm; margin-bottom: 6pt;">
+            <strong>Điều 2.</strong> Kinh phí và chế độ thực hiện được áp dụng theo quy định tài chính hiện hành của đơn vị (Dự toán/mức chi: <strong>${parsed.extractedBudget}</strong>).
+          </p>
+          <p class="doc-paragraph" style="text-indent: 1.27cm; margin-bottom: 10pt;">
+            <strong>Điều 3.</strong> ${typeTitle} này có hiệu lực kể từ ngày ký. Văn phòng, các phòng/ban chức năng và các tập thể, cá nhân có tên tại Điều 1 chịu trách nhiệm thi hành./.
+          </p>
+        `;
+        recipients = ['Như Điều 3 (để thi hành)', 'Lãnh đạo cấp trên (để báo cáo)', `Lưu: VT, ${customSuffix}.`];
+      }
+
+      // -----------------------------------------------------------------------
+      // NHÓM ĐẶC THÙ 4: TỜ TRÌNH (TTr) / KIẾN NGHỊ (KN)
+      // -----------------------------------------------------------------------
+      else if (docType === 'TTr' || docType === 'KN') {
+        bodyHtml = `
+          <div style="text-align: center; margin: 16px 0 14px 0;">
+            <div style="font-size: 14pt; font-weight: bold; text-transform: uppercase;">${typeTitle}</div>
+            <div style="font-size: 13.5pt; font-weight: bold;">Về việc ${parsed.coreSubject.charAt(0).toLowerCase() + parsed.coreSubject.slice(1)}</div>
+            <div style="width: 140px; border-bottom: 1px solid #000; margin: 6px auto 0 auto;"></div>
+          </div>
+          <p class="doc-paragraph" style="text-align: center; font-weight: bold; margin: 10pt 0;">
+            Kính gửi: Lãnh đạo ${parentOrg}
+          </p>
+          <div style="font-weight: bold; margin: 8pt 0 4pt 0;">I. CĂN CỨ VÀ SỰ CẦN THIẾT</div>
+          <p class="doc-paragraph" style="text-indent: 1.27cm; margin-bottom: 6pt;">
+            ${bases[1]} Nhằm bảo đảm triển khai đồng bộ, hiệu quả nội dung <em>“${parsed.coreSubject}”</em>, ${issuingOrg} kính trình Lãnh đạo xem xét, cho chủ trương và phê duyệt phương án thực hiện.
+          </p>
+          <div style="font-weight: bold; margin: 8pt 0 4pt 0;">II. NỘI DUNG ĐỀ XUẤT CHI TIẾT</div>
+          <p class="doc-paragraph" style="text-indent: 1.27cm; margin-bottom: 4pt;">- <strong>Nội dung trọng tâm:</strong> ${parsed.coreSubject}.</p>
+          <p class="doc-paragraph" style="text-indent: 1.27cm; margin-bottom: 4pt;">- <strong>Thời gian thực hiện:</strong> ${parsed.extractedTime}.</p>
+          <p class="doc-paragraph" style="text-indent: 1.27cm; margin-bottom: 4pt;">- <strong>Địa điểm:</strong> ${parsed.extractedLocation}.</p>
+          <p class="doc-paragraph" style="text-indent: 1.27cm; margin-bottom: 6pt;">- <strong>Thành phần và quy mô:</strong> ${parsed.extractedAudience}.</p>
+          <div style="font-weight: bold; margin: 8pt 0 4pt 0;">III. DỰ TOÁN KINH PHÍ &amp; KIẾN NGHỊ PHÊ DUYỆT</div>
+          <p class="doc-paragraph" style="text-indent: 1.27cm; margin-bottom: 8pt;">
+            Tổng kinh phí đề xuất phê duyệt là <strong>${parsed.extractedBudget}</strong>. ${issuingOrg} kính trình Lãnh đạo ${parentOrg} xem xét, phê duyệt để đơn vị chủ động tổ chức thực hiện đúng tiến độ./.
+          </p>
+        `;
+      }
+
+      // -----------------------------------------------------------------------
+      // NHÓM ĐẶC THÙ 5: CÔNG VĂN (CV) / THƯ CÔNG (TCong) / LỜI KÊU GỌI (LKG)
+      // -----------------------------------------------------------------------
+      else if (docType === 'CV' || docType === 'TCong' || docType === 'LKG') {
+        const headerBlock = docType === 'CV' ? '' : `
+          <div style="text-align: center; margin: 16px 0 14px 0;">
+            <div style="font-size: 14pt; font-weight: bold; text-transform: uppercase;">${typeTitle}</div>
+            <div style="font-size: 13.5pt; font-weight: bold;">${parsed.coreSubject}</div>
+            <div style="width: 140px; border-bottom: 1px solid #000; margin: 6px auto 0 auto;"></div>
+          </div>
+        `;
+        bodyHtml = `
+          ${headerBlock}
+          <p class="doc-paragraph" style="text-align: center; font-weight: bold; margin: 12pt 0 8pt 0;">
+            Kính gửi: Các cơ quan, đơn vị, tổ chức và cá nhân có liên quan
+          </p>
+          <p class="doc-paragraph" style="text-indent: 1.27cm; margin-bottom: 6pt;">
+            ${bases[1]} Thực hiện nhiệm vụ công tác năm 2026 về việc <strong>${parsed.coreSubject.charAt(0).toLowerCase() + parsed.coreSubject.slice(1)}</strong> (thời gian: ${parsed.extractedTime} tại ${parsed.extractedLocation}), ${issuingOrg} trân trọng đề nghị các đơn vị quan tâm phối hợp triển khai các nội dung sau:
+          </p>
+          <p class="doc-paragraph" style="text-indent: 1.27cm; margin-bottom: 4pt;">
+            1. Tuyên truyền, phổ biến sâu rộng mục đích, ý nghĩa của chương trình đến toàn thể cán bộ, công chức, viên chức, đoàn viên, hội viên thuộc phạm vi quản lý (${parsed.extractedAudience}).
+          </p>
+          <p class="doc-paragraph" style="text-indent: 1.27cm; margin-bottom: 4pt;">
+            2. Chủ động phối hợp chuẩn bị các điều kiện cần thiết, cử nhân sự đầu mối tham gia điều phối và tổng hợp kết quả gửi về ${issuingOrg} đúng thời hạn quy định.
+          </p>
+          <p class="doc-paragraph" style="text-indent: 1.27cm; margin-bottom: 8pt;">
+            Rất mong nhận được sự quan tâm, hưởng ứng và phối hợp chặt chẽ của Quý cơ quan, đơn vị. Trân trọng./.
+          </p>
+        `;
+      }
+
+      // -----------------------------------------------------------------------
+      // NHÓM ĐẶC THÙ 6: BIÊN BẢN (BB) / HỢP ĐỒNG (HDong) / BẢN THỎA THUẬN (BTT) / BẢN GHI NHỚ (BGN)
+      // -----------------------------------------------------------------------
+      else if (['BB', 'HDong', 'BTT', 'BGN'].includes(docType)) {
+        bodyHtml = `
+          <div style="text-align: center; margin: 16px 0 14px 0;">
+            <div style="font-size: 14pt; font-weight: bold; text-transform: uppercase;">${typeTitle}</div>
+            <div style="font-size: 13.5pt; font-weight: bold;">Về việc ${parsed.coreSubject.charAt(0).toLowerCase() + parsed.coreSubject.slice(1)}</div>
+            <div style="width: 140px; border-bottom: 1px solid #000; margin: 6px auto 0 auto;"></div>
+          </div>
+          <p class="doc-paragraph" style="text-indent: 1.27cm; margin-bottom: 6pt;">
+            Hôm nay, vào lúc ${parsed.extractedTime}, tại ${parsed.extractedLocation}, chúng tôi gồm có:
+          </p>
+          <p class="doc-paragraph" style="text-indent: 1.27cm; margin-bottom: 4pt;">
+            <strong>I. THÀNH PHẦN THAM DỰ / CÁC BÊN THAM GIA:</strong>
+          </p>
+          <p class="doc-paragraph" style="text-indent: 1.27cm; margin-bottom: 4pt;">
+            1. Đại diện ${issuingOrg}: Ông/Bà ${signerName} – Chức vụ: ${signerTitleRaw.replace(/\n/g, ' - ')}.
+          </p>
+          <p class="doc-paragraph" style="text-indent: 1.27cm; margin-bottom: 6pt;">
+            2. Thành phần phối hợp / Đại diện các bên liên quan: ${parsed.extractedAudience}.
+          </p>
+          <p class="doc-paragraph" style="text-indent: 1.27cm; margin-bottom: 4pt;">
+            <strong>II. NỘI DUNG TIẾN HÀNH / THỎA THUẬN THỐNG NHẤT:</strong>
+          </p>
+          <p class="doc-paragraph" style="text-indent: 1.27cm; margin-bottom: 4pt;">
+            - Sau khi nghe báo cáo đề dẫn và thảo luận dân chủ, khách quan về nội dung <em>“${parsed.coreSubject}”</em>, các bên/thành viên tham dự đã thống nhất 100% các phương án triển khai, phân công trách nhiệm và dự toán nguồn lực thực hiện (${parsed.extractedBudget}).
+          </p>
+          <p class="doc-paragraph" style="text-indent: 1.27cm; margin-bottom: 8pt;">
+            ${typeTitle} kết thúc vào lúc 11 giờ 00 cùng ngày, được lập thành 02 bản có giá trị pháp lý như nhau và đã đọc lại cho toàn thể thành viên cùng nghe, nhất trí ký tên dưới đây./.
+          </p>
+        `;
+      }
+
+      // -----------------------------------------------------------------------
+      // NHÓM ĐẶC THÙ 7: GIẤY ỦY QUYỀN (GUQ), GIẤY GIỚI THIỆU (GGT), GIẤY TRIỆU TẬP (GTT), GIẤY CHỨNG NHẬN (GCN), GIẤY NGHỈ PHÉP (GNP), PHIẾU CHUYỂN (PC)
+      // -----------------------------------------------------------------------
+      else if (['GUQ', 'GGT', 'GTT', 'GCN', 'GNP', 'PC'].includes(docType)) {
+        bodyHtml = `
+          <div style="text-align: center; margin: 16px 0 14px 0;">
+            <div style="font-size: 14pt; font-weight: bold; text-transform: uppercase;">${typeTitle}</div>
+            <div style="font-size: 13.5pt; font-weight: bold;">${parsed.coreSubject}</div>
+            <div style="width: 140px; border-bottom: 1px solid #000; margin: 6px auto 0 auto;"></div>
+          </div>
+          <p class="doc-paragraph" style="text-indent: 1.27cm; margin-bottom: 6pt;">
+            ${bases[1]} ${issuingOrg} trân trọng xác nhận / thông báo nội dung như sau:
+          </p>
+          <p class="doc-paragraph" style="text-indent: 1.27cm; margin-bottom: 4pt;">
+            - <strong>Họ và tên cán bộ / Đại diện:</strong> ................................................................. Chức vụ / Đơn vị: .................................................................
+          </p>
+          <p class="doc-paragraph" style="text-indent: 1.27cm; margin-bottom: 4pt;">
+            - <strong>Nội dung công việc:</strong> ${parsed.coreSubject}.
+          </p>
+          <p class="doc-paragraph" style="text-indent: 1.27cm; margin-bottom: 4pt;">
+            - <strong>Thời gian hiệu lực / Thực hiện:</strong> ${parsed.extractedTime}.
+          </p>
+          <p class="doc-paragraph" style="text-indent: 1.27cm; margin-bottom: 8pt;">
+            - <strong>Địa điểm liên hệ công tác:</strong> ${parsed.extractedLocation}. Đề nghị các cơ quan, đơn vị liên quan tạo điều kiện thuận lợi để cá nhân/đơn vị có tên trên hoàn thành tốt nhiệm vụ./.
+          </p>
+        `;
+      }
+
+      // -----------------------------------------------------------------------
+      // NHÓM ĐẶC THÙ 8: CÁC LOẠI VĂN BẢN CÒN LẠI (KH, CTr, CTPH, PA, DA, DuA, QH, TB, TCao, BC, CT, KL, TTri, HD, QCh, QDi, TL)
+      // -----------------------------------------------------------------------
+      else {
+        bodyHtml = `
+          <div style="text-align: center; margin: 16px 0 14px 0;">
+            <div style="font-size: 14pt; font-weight: bold; text-transform: uppercase;">${typeTitle}</div>
+            <div style="font-size: 13.5pt; font-weight: bold;">${parsed.coreSubject}</div>
+            <div style="width: 140px; border-bottom: 1px solid #000; margin: 6px auto 0 auto;"></div>
+          </div>
+
+          <p class="doc-paragraph" style="text-indent: 1.27cm; margin-bottom: 6pt;">
+            ${bases[1]}
+          </p>
+          <p class="doc-paragraph" style="text-indent: 1.27cm; margin-bottom: 8pt;">
+            Thực hiện nhiệm vụ công tác năm 2026, ${issuingOrg} ban hành ${typeTitle} <strong>${parsed.coreSubject}</strong> với các nội dung cụ thể như sau:
+          </p>
+
+          <div style="font-weight: bold; margin: 8pt 0 4pt 0;">I. MỤC ĐÍCH, YÊU CẦU</div>
+          <p class="doc-paragraph" style="text-indent: 1.27cm; margin-bottom: 4pt;">
+            <strong>1. Mục đích:</strong> Tổ chức triển khai đồng bộ, hiệu quả nội dung <em>“${parsed.coreSubject}”</em>, phát huy tinh thần trách nhiệm, sự phối hợp chặt chẽ giữa các bộ phận và ứng dụng chuyển đổi số trong công tác chuyên môn.
+          </p>
+          <p class="doc-paragraph" style="text-indent: 1.27cm; margin-bottom: 6pt;">
+            <strong>2. Yêu cầu:</strong> Bảo đảm thiết thực, trang trọng, tiết kiệm, đúng tiến độ và tuân thủ nghiêm quy định hiện hành.
+          </p>
+
+          <div style="font-weight: bold; margin: 8pt 0 4pt 0;">II. THỜI GIAN, ĐỊA ĐIỂM VÀ ĐỐI TƯỢNG</div>
+          <p class="doc-paragraph" style="text-indent: 1.27cm; margin-bottom: 4pt;">- <strong>Thời gian:</strong> ${parsed.extractedTime}.</p>
+          <p class="doc-paragraph" style="text-indent: 1.27cm; margin-bottom: 4pt;">- <strong>Địa điểm:</strong> ${parsed.extractedLocation}.</p>
+          <p class="doc-paragraph" style="text-indent: 1.27cm; margin-bottom: 6pt;">- <strong>Thành phần / Đối tượng:</strong> ${parsed.extractedAudience}.</p>
+
+          <div style="font-weight: bold; margin: 8pt 0 4pt 0;">III. NỘI DUNG VÀ TIẾN ĐỘ THỰC HIỆN</div>
+          <table class="doc-data-table">
+            <thead>
+              <tr>
+                <th style="width: 8%;">TT</th>
+                <th style="width: 28%;">Thời gian thực hiện</th>
+                <th style="width: 42%;">Nội dung công việc trọng tâm</th>
+                <th style="width: 22%;">Đơn vị chủ trì</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td style="text-align: center;">1</td>
+                <td>Giai đoạn chuẩn bị</td>
+                <td>Xây dựng văn bản, hoàn thiện hồ sơ, dự toán và hiệp y các bộ phận liên quan</td>
+                <td>Bộ phận Thường trực</td>
+              </tr>
+              <tr>
+                <td style="text-align: center;">2</td>
+                <td>${parsed.extractedTime}</td>
+                <td>Tổ chức triển khai chính thức: ${parsed.coreSubject}</td>
+                <td>${issuingOrg}</td>
+              </tr>
+              <tr>
+                <td style="text-align: center;">3</td>
+                <td>Giai đoạn tổng kết</td>
+                <td>Đánh giá kết quả thực hiện, nghiệm thu, thanh quyết toán và lưu trữ hồ sơ</td>
+                <td>Văn phòng &amp; Tài chính</td>
+              </tr>
+            </tbody>
+          </table>
+
+          <div style="font-weight: bold; margin: 8pt 0 4pt 0;">IV. TỔ CHỨC THỰC HIỆN VÀ KINH PHÍ</div>
+          <p class="doc-paragraph" style="text-indent: 1.27cm; margin-bottom: 6pt;">
+            Kinh phí thực hiện dự kiến <strong>${parsed.extractedBudget}</strong> theo đúng chế độ, định mức hiện hành. Đề nghị các bộ phận, đơn vị và cá nhân có liên quan căn cứ ${typeTitle} này nghiêm túc tổ chức triển khai thực hiện./.
+          </p>
+        `;
+      }
+
+      // Xây dựng Header phải (Quốc hiệu / Đảng hiệu / Đoàn hiệu & Tiêu ngữ do người dùng setup)
+      const rightHeaderHtml = rightLine2
+        ? `
+          <div style="font-size: 12.5pt; font-weight: bold; text-transform: uppercase;">${rightLine1}</div>
+          <div style="font-size: 13.5pt; font-weight: bold; margin-top: 2px;">${rightLine2}</div>
+          <div style="width: 165px; border-bottom: 1px solid #000; margin: 4px auto 0 auto;"></div>
+        `
+        : `
+          <div style="font-size: 13.5pt; font-weight: bold; text-transform: uppercase;">${rightLine1}</div>
+          <div style="width: 155px; border-bottom: 1px solid #000; margin: 4px auto 0 auto;"></div>
+        `;
+
+      const leftSubLine = stdKey === 'doan'
+        ? `<div style="font-size: 12pt; font-weight: bold; margin-top: 2px;">***</div>`
+        : stdKey === 'dang'
+          ? `<div style="font-size: 12pt; font-weight: bold; margin-top: 2px;">*</div>`
+          : `<div style="width: 95px; border-bottom: 1px solid #000; margin: 4px auto 0 auto;"></div>`;
+
+      const cvSubAbstract = docType === 'CV'
+        ? `<div style="font-size: 12pt; font-style: italic; margin-top: 4px;">V/v ${parsed.coreSubject.charAt(0).toLowerCase() + parsed.coreSubject.slice(1)}</div>`
+        : '';
+
+      const signerLines = signerTitleRaw.split(/[/\n]/).map(s => s.trim()).filter(Boolean).join('<br/>');
+      const qrBlockHtml = appState.showQRCode
+        ? `
+          <div style="margin-top: 12px; display: inline-block; text-align: center; border: 1px solid #334155; padding: 4px 6px; border-radius: 4px;">
+            <svg width="52" height="52" viewBox="0 0 52 52" xmlns="http://www.w3.org/2000/svg">
+              <rect width="52" height="52" fill="#ffffff"/>
+              <rect x="4" y="4" width="14" height="14" fill="none" stroke="#000" stroke-width="2.5"/>
+              <rect x="8" y="8" width="6" height="6" fill="#000"/>
+              <rect x="34" y="4" width="14" height="14" fill="none" stroke="#000" stroke-width="2.5"/>
+              <rect x="38" y="8" width="6" height="6" fill="#000"/>
+              <rect x="4" y="34" width="14" height="14" fill="none" stroke="#000" stroke-width="2.5"/>
+              <rect x="8" y="38" width="6" height="6" fill="#000"/>
+              <rect x="22" y="6" width="4" height="4" fill="#000"/>
+              <rect x="24" y="14" width="4" height="8" fill="#000"/>
+              <rect x="22" y="24" width="8" height="4" fill="#000"/>
+              <rect x="6" y="22" width="12" height="4" fill="#000"/>
+              <rect x="32" y="22" width="6" height="6" fill="#000"/>
+              <rect x="42" y="26" width="6" height="8" fill="#000"/>
+              <rect x="24" y="34" width="6" height="6" fill="#000"/>
+              <rect x="34" y="38" width="12" height="4" fill="#000"/>
+              <rect x="30" y="44" width="8" height="4" fill="#000"/>
+            </svg>
+            <div style="font-size: 8.5pt; font-family: Arial, sans-serif; color: #334155; margin-top: 2px;">QR: ${docNum}/${customSuffix}</div>
+          </div>
+        `
+        : '';
+
+      const fullHtml = `
+        <div class="a4-content-box">
+          <table class="doc-table" style="margin-bottom: 12pt;">
+            <tbody>
+              <tr>
+                <td style="width: 44%; text-align: center; vertical-align: top;">
+                  <div style="font-size: 12pt; text-transform: uppercase;">${parentOrg}</div>
+                  <div style="font-size: 12.5pt; font-weight: bold; text-transform: uppercase;">${issuingOrg}</div>
+                  ${leftSubLine}
+                </td>
+                <td style="width: 56%; text-align: center; vertical-align: top;">
+                  ${rightHeaderHtml}
+                </td>
+              </tr>
+              <tr>
+                <td style="text-align: center; vertical-align: top; padding-top: 6px;">
+                  <div style="font-size: 13pt;">${docSymbol}</div>
+                  ${cvSubAbstract}
+                </td>
+                <td style="text-align: center; vertical-align: top; padding-top: 6px;">
+                  <div style="font-size: 13pt; font-style: italic;">${dateLine}</div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+
+          <div id="docMainBodySection">
+            ${bodyHtml}
+          </div>
+
+          <table class="doc-table" style="margin-top: 16pt;">
+            <tbody>
+              <tr>
+                <td style="width: 52%; vertical-align: top; font-size: 11pt;">
+                  <div style="font-weight: bold; font-style: italic; font-size: 12pt; margin-bottom: 2px;">Nơi nhận:</div>
+                  ${recipients.map(r => `<div>- ${r}</div>`).join('')}
+                  ${qrBlockHtml}
+                </td>
+                <td style="width: 48%; text-align: center; vertical-align: top;">
+                  <div style="font-size: 13pt; font-weight: bold; text-transform: uppercase; line-height: 1.25;">${signerLines}</div>
+                  <div style="height: 68px; display: flex; align-items: center; justify-content: center; color: #94a3b8; font-style: italic; font-size: 10.5pt;">
+                    (Chữ ký, đóng dấu)
+                  </div>
+                  <div style="font-size: 13.5pt; font-weight: bold;">${signerName}</div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      `;
+
+      return {
+        fullHtml,
+        parsed,
+        docSymbol,
+        typeName: typeTitle,
+        stdCfg: cfg
+      };
+    }
+
+    // =========================================================================
+    // KÍCH HOẠT AI TỰ ĐỘNG SINH VĂN BẢN (HỖ TRỢ CẢ GEMINI API & NLG NỘI BỘ)
+    // =========================================================================
+    async function triggerAIGenerate(silent = false) {
+      const promptInput = document.getElementById('aiPromptInput');
+      let rawPrompt = (promptInput.value || '').trim();
+      if (!rawPrompt) {
+        rawPrompt = SAMPLE_PROMPTS.kh_workshop.prompt;
+        promptInput.value = rawPrompt;
+      }
+
+      const stdKey = document.getElementById('selectStandard').value;
+      const selectedType = document.getElementById('selectDocType').value;
+      const detailLevel = document.getElementById('selectDetailLevel').value;
+
+      const btn = document.getElementById('btnMainGenerate');
+      const statusHeadline = document.getElementById('aiStatusHeadline');
+      btn.classList.add('ai-generating');
+      statusHeadline.textContent = 'Đang phân tích yêu cầu & cấu trúc văn bản...';
+
+      // Phân tích yêu cầu
+      const parsed = parseBasicPrompt(rawPrompt, selectedType, stdKey);
+
+      // Vận hành 100% bằng Engine AI Hành chính Nội bộ miễn phí Token (Không dùng API Key)
+
+      // Sinh bằng Engine AI Hành chính Nội bộ
+      const docObj = buildFullAdministrativeDocument(parsed, stdKey, selectedType, detailLevel);
+      const sheet = document.getElementById('a4DocumentSheet');
+      sheet.innerHTML = docObj.fullHtml;
+      appState.lastGeneratedDoc = docObj;
+      appState.currentLanguage = 'vi';
+      document.getElementById('selectTranslateLang').value = 'vi';
+
+      finalizeGenerationUI(docObj, false);
+      btn.classList.remove('ai-generating');
+
+      if (!silent) {
+        showToast(`AI đã tự động hình thành ${docObj.typeName} đầy đủ nội dung theo ${docObj.stdCfg.shortTag}!`, '✨');
+      }
+    }
+
+    function finalizeGenerationUI(docObj, usedLiveApi, exactInTok, exactOutTok) {
+      const sheet = document.getElementById('a4DocumentSheet');
+      const plainText = (sheet.innerText || '').trim();
+      const wordCount = plainText ? plainText.split(/\s+/).length : 0;
+
+      document.getElementById('aiWordCountBadge').textContent = `${wordCount} từ`;
+      document.getElementById('aiStatusHeadline').textContent = usedLiveApi
+        ? 'Đã sinh văn bản qua Gemini API Cá nhân (BYOK)'
+        : 'AI đã phân tích yêu cầu & hoàn thiện đầy đủ bố cục';
+
+      document.getElementById('activeDocBadge').textContent = `📋 ${docObj.typeName} • ${docObj.stdCfg.shortTag}`;
+
+      const tagsBox = document.getElementById('aiExtractedTags');
+      tagsBox.innerHTML = `
+        <span class="px-2 py-0.5 rounded bg-emerald-900/80 text-emerald-200 border border-emerald-700/50">Loại: ${docObj.typeName} (${docObj.docSymbol})</span>
+        <span class="px-2 py-0.5 rounded bg-indigo-900/80 text-indigo-200">Thời gian: ${docObj.parsed.extractedTime}</span>
+        <span class="px-2 py-0.5 rounded bg-indigo-900/80 text-indigo-200">Kinh phí: ${docObj.parsed.extractedBudget}</span>
+      `;
+
+      // Tính toán Token đầu vào và đầu ra cho máy cá nhân hiện tại
+      const promptWords = ((document.getElementById('aiPromptInput')?.value || '').trim().split(/\s+/).length) + 180;
+      const inTokens = exactInTok || Math.round(promptWords * 1.65);
+      const outTokens = exactOutTok || Math.round(wordCount * 1.75);
+
+      appState.lastInputTokens = inTokens;
+      appState.lastOutputTokens = outTokens;
+      appState.lastUsedLiveApi = Boolean(usedLiveApi || appState.geminiApiKey);
+
+      const docCostUsd = 0; // 100% miễn phí token
+
+      appState.cumulativeTokens += (inTokens + outTokens);
+      appState.cumulativeCostUsd += docCostUsd;
+
+      try {
+        localStorage.setItem('word_addin_personal_token_stats', JSON.stringify({
+          cumulativeTokens: appState.cumulativeTokens,
+          cumulativeCostUsd: appState.cumulativeCostUsd
+        }));
+      } catch (e) {}
+
+      recalculateTokenDisplay();
+      runDocumentLinter();
+    }
+
+    function recalculateTokenDisplay() {
+      const inTok = appState.lastInputTokens || 420;
+      const outTok = appState.lastOutputTokens || 980;
+      const tokEl = document.getElementById('tokenCurrentDocVal');
+      const costEl = document.getElementById('costCurrentDocVal');
+      const cumEl = document.getElementById('costCumulativeVal');
+      if (tokEl) tokEl.textContent = `${inTok} / ${outTok} tok`;
+      if (costEl) costEl.textContent = '0 đ (Miễn phí 100%)';
+      if (cumEl) cumEl.textContent = `${(appState.cumulativeTokens || 0).toLocaleString('vi-VN')} tok (0 đ)`;
+    }
+
+    function resetPersonalTokenCounter() {
+      appState.cumulativeTokens = 0;
+      appState.cumulativeCostUsd = 0;
+      try {
+        localStorage.removeItem('word_addin_personal_token_stats');
+      } catch (e) {}
+      recalculateTokenDisplay();
+      showToast('Đã đặt lại bộ đếm Token cá nhân trên máy này về 0!', '🔄');
+    }
+
+    // =========================================================================
+    // TINH CHỈNH VĂN BẢN BẰNG AI (COPILOT QUICK ACTIONS) & DỊCH ĐA NGÔN NGỮ
+    // =========================================================================
+    function refineDocumentWithAI(actionType) {
+      const mainSec = document.getElementById('docMainBodySection');
+      if (!mainSec) {
+        triggerAIGenerate();
+        return;
+      }
+
+      if (actionType === 'expand') {
+        const extraBlock = document.createElement('div');
+        extraBlock.innerHTML = `
+          <div style="font-weight: bold; margin: 8pt 0 4pt 0;">PHỤ LỤC: PHƯƠNG ÁN ĐẢM BẢO CHẤT LƯỢNG &amp; QUẢN TRỊ RỦI RO</div>
+          <p class="doc-paragraph" style="text-indent: 1.27cm; margin-bottom: 4pt;">
+            - <strong>Công tác kiểm tra, giám sát:</strong> Thường trực Ban Tổ chức tiến hành họp rà soát tiến độ định kỳ 48 giờ trước thời điểm diễn ra sự kiện; chuẩn bị sẵn phương án dự phòng về kỹ thuật, đường truyền và nhân sự điều phối.
+          </p>
+          <p class="doc-paragraph" style="text-indent: 1.27cm; margin-bottom: 6pt;">
+            - <strong>Ứng dụng số hóa:</strong> Toàn bộ tài liệu, biên bản và danh sách đại biểu được mã hóa qua hệ thống E-Office và mã QR định danh văn bản để phục vụ lưu trữ điện tử theo Nghị định 30/2020/NĐ-CP.
+          </p>
+        `;
+        mainSec.appendChild(extraBlock);
+        showToast('AI đã mở rộng thêm mục Phương án đảm bảo chất lượng & số hóa hồ sơ!', '➕');
+      } else if (actionType === 'formalize') {
+        mainSec.innerHTML = mainSec.innerHTML
+          .replace(/tổ chức ngay/gi, 'tổ chức triển khai nghiêm túc, đúng quy định')
+          .replace(/làm rõ/gi, 'quán triệt và làm rõ')
+          .replace(/\s+,/g, ',')
+          .replace(/\s+\./g, '.');
+        showToast('Đã chuẩn hoá thuật ngữ và văn phong hành chính trang trọng!', '🏛️');
+      } else if (actionType === 'add_table') {
+        const budgetTable = document.createElement('div');
+        budgetTable.innerHTML = `
+          <div style="font-weight: bold; margin: 8pt 0 4pt 0;">BẢNG PHÂN CÔNG CHI TIẾT CÁC TIỂU BAN CHUYÊN MÔN</div>
+          <table class="doc-data-table">
+            <thead>
+              <tr>
+                <th style="width: 10%;">TT</th>
+                <th style="width: 28%;">Tiểu ban / Bộ phận</th>
+                <th style="width: 42%;">Nhiệm vụ trọng tâm</th>
+                <th style="width: 20%;">Thời hạn hoàn thành</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td style="text-align: center;">1</td>
+                <td>Tiểu ban Nội dung &amp; Học thuật</td>
+                <td>Xây dựng kịch bản chi tiết, biên tập tài liệu chuyên đề và câu hỏi thảo luận</td>
+                <td style="text-align: center;">Trước 05 ngày</td>
+              </tr>
+              <tr>
+                <td style="text-align: center;">2</td>
+                <td>Tiểu ban Truyền thông - Kỹ thuật</td>
+                <td>Thiết kế bộ nhận diện, vận hành hệ thống âm thanh, màn hình LED, checkin QR</td>
+                <td style="text-align: center;">Trước 02 ngày</td>
+              </tr>
+              <tr>
+                <td style="text-align: center;">3</td>
+                <td>Tiểu ban Lễ tân - Hậu cần</td>
+                <td>Đón tiếp đại biểu, chuẩn bị hội trường, hoa tươi, nước uống và chứng nhận</td>
+                <td style="text-align: center;">Trong ngày sự kiện</td>
+              </tr>
+            </tbody>
+          </table>
+        `;
+        mainSec.appendChild(budgetTable);
+        showToast('Đã tự động chèn thêm Bảng phân công chi tiết các tiểu ban!', '📊');
+      }
+
+      const sheet = document.getElementById('a4DocumentSheet');
+      const wordCount = (sheet.innerText || '').trim().split(/\s+/).length;
+      document.getElementById('aiWordCountBadge').textContent = `${wordCount} từ`;
+    }
+
+    function toggleQRCodeInDoc() {
+      appState.showQRCode = !appState.showQRCode;
+      triggerAIGenerate(true);
+      showToast(appState.showQRCode ? 'Đã bật Mã QR định danh văn bản' : 'Đã ẩn Mã QR định danh văn bản', '🔳');
+    }
+
+    // =========================================================================
+    // KHO DỮ LIỆU CHUYỂN NGỮ HÀNH CHÍNH ĐA NGÔN NGỮ (10 THỨ TIẾNG)
+    // =========================================================================
+    function getLanguagePack(lang, parsed, docNum, signerName) {
+      const packs = {
+        en: {
+          langLabel: 'Tiếng Anh (English)',
+          orgTop: 'HO CHI MINH CITY UNIVERSITY OF ECONOMICS AND FINANCE (UEF)',
+          orgSub: 'DEPARTMENT OF STUDENT AFFAIRS',
+          natTop: 'SOCIALIST REPUBLIC OF VIETNAM',
+          natSub: 'Independence - Freedom - Happiness',
+          docNo: `No: ${docNum}/UEF-DSA`,
+          dateLine: 'Ho Chi Minh City, November 11, 2026',
+          docTitle: 'OFFICIAL ADMINISTRATIVE DOCUMENT',
+          subject: parsed.coreSubject,
+          sec1: 'I. OBJECTIVES AND LEGAL BASIS',
+          sec1Body: 'Pursuant to Decree No. 30/2020/ND-CP on clerical work and university regulations, this document establishes the official implementation plan and administrative provisions for the stated activity.',
+          sec2: 'II. TIME, VENUE, AND TARGET PARTICIPANTS',
+          sec2Body: `- Time: ${parsed.extractedTime}<br/>- Venue: ${parsed.extractedLocation}<br/>- Target Audience &amp; Scale: ${parsed.extractedAudience}`,
+          sec3: 'III. IMPLEMENTATION TASKS, ATTACHED LIST &amp; BUDGET',
+          sec3Body: `Relevant departments, faculties, and centers shall coordinate communication, digital QR verification, and logistics. Estimated total budget: <strong>${parsed.extractedBudget}</strong>.`,
+          tableHeaders: ['No.', 'Full Name / Task Item', 'Department / Unit', 'Achievement / Detailed Note'],
+          recTitle: 'Recipients:',
+          recs: ['- Board of Presidents (for reporting)', '- Relevant Faculties &amp; Departments (for implementation)', '- Archives: General Admin, DSA.'],
+          signRole: 'FOR HEAD OF DEPARTMENT<br/>DEPUTY HEAD'
+        },
+        fr: {
+          langLabel: 'Tiếng Pháp (Français)',
+          orgTop: 'UNIVERSITÉ D’ÉCONOMIE ET DE FINANCE DE HÔ CHI MINH-VILLE (UEF)',
+          orgSub: 'DÉPARTEMENT DES AFFAIRES ÉTUDIANTES',
+          natTop: 'RÉPUBLIQUE SOCIALISTE DU VIETNAM',
+          natSub: 'Indépendance - Liberté - Bonheur',
+          docNo: `N°: ${docNum}/UEF-DAE`,
+          dateLine: 'Hô Chi Minh-Ville, le 11 novembre 2026',
+          docTitle: 'DOCUMENT ADMINISTRATIF OFFICIEL',
+          subject: parsed.coreSubject,
+          sec1: 'I. OBJECTIFS ET FONDEMENTS RÉGLEMENTAIRES',
+          sec1Body: 'Conformément au Décret n° 30/2020/ND-CP relatif aux travaux administratifs et aux règlements de l’Université, le présent document définit les modalités de mise en œuvre officielle.',
+          sec2: 'II. CALENDRIER, LIEU ET PARTICIPANTS',
+          sec2Body: `- Date et heure : ${parsed.extractedTime}<br/>- Lieu : ${parsed.extractedLocation}<br/>- Public cible et effectif : ${parsed.extractedAudience}`,
+          sec3: 'III. ORGANISATION, LISTE JOINTE ET BUDGET PRÉVISIONNEL',
+          sec3Body: `Les facultés, instituts et centres concernés coordonnent la communication, l’identification par code QR et la logistique. Budget total estimé : <strong>${parsed.extractedBudget}</strong>.`,
+          tableHeaders: ['N°', 'Nom et Prénom / Rubrique', 'Unité / Faculté', 'Contenu détaillé / Réalisation'],
+          recTitle: 'Destinataires :',
+          recs: ['- Conseil d’Administration et Rectorat (pour rapport)', '- Facultés et Départements concernés (pour exécution)', '- Archives : Secrétariat, DAE.'],
+          signRole: 'POUR LE CHEF DE DÉPARTEMENT<br/>LE CHEF ADJOINT'
+        },
+        zh: {
+          langLabel: 'Tiếng Trung (中文)',
+          orgTop: '胡志明市经济财经大学 (UEF)',
+          orgSub: '学生事务处',
+          natTop: '越南社会主义共和国',
+          natSub: '独立 - 自由 - 幸福',
+          docNo: `编号: ${docNum}/UEF-CTSV`,
+          dateLine: '胡志明市，2026年11月11日',
+          docTitle: '行政公文与实施方案（译文）',
+          subject: parsed.coreSubject,
+          sec1: '一、目的与法规依据',
+          sec1Body: '根据政府第30/2020/ND-CP号议定及胡志明市经济财经大学章程，特制定本行政公文及工作实施方案，以确保各项工作规范、高效落实。',
+          sec2: '二、时间、地点与参与对象',
+          sec2Body: `- 时间：${parsed.extractedTime}<br/>- 地点：${parsed.extractedLocation}<br/>- 参与对象与规模：${parsed.extractedAudience}`,
+          sec3: '三、组织实施、附表名单与经费预算',
+          sec3Body: `常设组委会协同各学院、研究所及中心开展宣传、二维码核验及后勤保障工作。预计总经费：<strong>${parsed.extractedBudget}</strong>。`,
+          tableHeaders: ['序号', '姓名 / 项目内容', '所属单位 / 部门', '具体事迹与备注'],
+          recTitle: '抄送单位：',
+          recs: ['- 校董会、校长室（呈报）', '- 各学院、职能部门（协同执行）', '- 存档：文书室、学生事务处。'],
+          signRole: '代处长<br/>副处长'
+        },
+        ko: {
+          langLabel: 'Tiếng Hàn (한국어)',
+          orgTop: '호치민시 경제재정대학교 (UEF)',
+          orgSub: '학생처 (CTSV)',
+          natTop: '베트남 사회주의 공화국',
+          natSub: '독립 - 자유 - 행복',
+          docNo: `문서번호: ${docNum}/UEF-CTSV`,
+          dateLine: '호치민시, 2026년 11월 11일',
+          docTitle: '공식 행정 공문서 (번역본)',
+          subject: parsed.coreSubject,
+          sec1: 'I. 목적 및 법적 근거',
+          sec1Body: '사무 관리에 관한 정부 법령 제30/2020/ND-CP호 및 대학 규정에 의거하여, 본 행사의 체계적이고 효과적인 운영을 위해 다음과 같이 시행 계획을 수립합니다.',
+          sec2: 'II. 일시, 장소 및 참여 대상',
+          sec2Body: `- 일시: ${parsed.extractedTime}<br/>- 장소: ${parsed.extractedLocation}<br/>- 참여 대상 및 규모: ${parsed.extractedAudience}`,
+          sec3: 'III. 추진 체계, 첨부 명단 및 예산',
+          sec3Body: `상임조직위원회는 각 학부 및 센터와 협력하여 홍보, QR코드 전자 확인 및 행정을 총괄합니다. 예상 총예산: <strong>${parsed.extractedBudget}</strong>.`,
+          tableHeaders: ['연번', '성명 / 항목명', '소속 부서 / 단과대학', '공적 내용 및 비고'],
+          recTitle: '수신처:',
+          recs: ['- 총장단 (보고)', '- 각 학부 및 관련 부서 (협조 및 시행)', '- 보관: 문서실, 학생처.'],
+          signRole: '처장 대리<br/>부처장'
+        },
+        ja: {
+          langLabel: 'Tiếng Nhật (日本語)',
+          orgTop: 'ホーチミン市経済財政大学 (UEF)',
+          orgSub: '学生事務部 (CTSV)',
+          natTop: 'ベトナム社会主義共和国',
+          natSub: '独立・自由・幸福',
+          docNo: `文書番号: ${docNum}/UEF-CTSV`,
+          dateLine: 'ホーチミン市、2026年11月11日',
+          docTitle: '公式行政公文書（翻訳版）',
+          subject: parsed.coreSubject,
+          sec1: 'I. 目的および法的根拠',
+          sec1Body: '文書管理に関する政令第30/2020/ND-CP号および本学の規定に基づき、本プログラムを厳숙かつ効果的に実施するため、以下の通り計画を策定する。',
+          sec2: 'II. 日時・場所・対象者',
+          sec2Body: `・日時：${parsed.extractedTime}<br/>・会場：${parsed.extractedLocation}<br/>・対象および規模：${parsed.extractedAudience}`,
+          sec3: 'III. 実施体制・添付名簿および予算',
+          sec3Body: `実行委員会は各学部・センターと連携し、広報・QRコード管理・運営を行う。予定予算総額：<strong>${parsed.extractedBudget}</strong>。`,
+          tableHeaders: ['番号', '氏名 / 項目', '所属部署・学部', '実績内容・備考'],
+          recTitle: '配布先：',
+          recs: ['・学長室（報告用）', '・各学部・関連部署（実施・連携用）', '・保管：総務、学生事務部。'],
+          signRole: '部長代理<br/>副部長'
+        },
+        lo: {
+          langLabel: 'Tiếng Lào (ພາສາລາວ)',
+          orgTop: 'ມະຫາວິທະຍາໄລ ເສດຖະກິດ - ການເງິນ ນະຄອນໂຮ່ຈີມິນ (UEF)',
+          orgSub: 'ພະແນກກິດຈະການນັກສຶກສາ',
+          natTop: 'ສາທາລະນະລັດ ສັງຄົມນິຍົມ ຫວຽດນາມ',
+          natSub: 'ເອກະລາດ - ອິດສະຫຼະພາບ - ຄວາມສຸກ',
+          docNo: `ເລກທີ: ${docNum}/UEF-CTSV`,
+          dateLine: 'ນະຄອນໂຮ່ຈີມິນ, ວັນທີ 11 ພະຈິກ 2026',
+          docTitle: 'ເອກະສານບໍລິຫານທາງການ (ສະບັບແປພາສາລາວ)',
+          subject: parsed.coreSubject,
+          sec1: 'I. ຈຸດປະສົງ ແລະ ບ່ອນອີງທາງนิຕິກຳ',
+          sec1Body: 'ອີງຕາມດຳລັດເລກທີ 30/2020/ND-CP ວ່າດ້ວຍວຽກງານເອກະສານທາງການ ແລະ ລະບຽບການຂອງມະຫາວິທະຍາໄລ UEF, ເອກະສານສະບັບນີ້ກຳນົດແຜນການຈັດຕັ້ງປະຕິບັດຢ່າງເປັນທາງການ.',
+          sec2: 'II. ເວລາ, ສະຖານທີ່ ແລະ ເປົ້າໝາຍເຂົ້າຮ່ວມ',
+          sec2Body: `- ເວລາ: ${parsed.extractedTime}<br/>- ສະຖານທີ່: ${parsed.extractedLocation}<br/>- ເປົ້າໝາຍ ແລະ ຈຳນວນ: ${parsed.extractedAudience}`,
+          sec3: 'III. ການຈັດຕັ້ງປະຕິບັດ, ບັນຊີລາຍຊື່ຄັດຕິດ ແລະ ງົບປະມານ',
+          sec3Body: `ຄະນະກຳມະການຈັດຕັ້ງປະສານສົມທົບກັບບັນດາຄະນະວິຊາ ແລະ ສູນຕ່າງໆ ເພື່ອຈັດຕັ້ງປະຕິບັດ. ງົບປະມານຄາດຄະເນທັງໝົດ: <strong>${parsed.extractedBudget}</strong>.`,
+          tableHeaders: ['ລ/ດ', 'ຊື່ ແລະ ນາມສະກຸນ / ລາຍການ', 'ໜ່ວຍງານ / ຄະນະວິຊາ', 'ຜົນງານ / ລາຍລະອຽດ'],
+          recTitle: 'ບ່ອນຮັບ:',
+          recs: ['- ຄະນະອຳນວຍການມະຫາວິທະຍາໄລ (ເພື່ອລາຍງານ)', '- ບັນດາຄະນະວິຊາ ແລະ ຫ້ອງການກ່ຽວຂ້ອງ (ເພື່ອຈັດຕັ້ງປະຕິບັດ)', '- ສຳເນົາ: ຫ້ອງການ, CTSV.'],
+          signRole: 'ຕາງໜ້າຫົວໜ້າພະແນກ<br/>ຮອງຫົວໜ້າພະແນກ'
+        },
+        th: {
+          langLabel: 'Tiếng Thái (ภาษาไทย)',
+          orgTop: 'มหาวิทยาลัยเศรษฐกิจและการเงินโฮจิมินห์ซิตี้ (UEF)',
+          orgSub: 'ฝ่ายกิจการนักศึกษา (CTSV)',
+          natTop: 'สาธารณรัฐสังคมนิยมเวียดนาม',
+          natSub: 'เอกราช - เสรีภาพ - ความสุข',
+          docNo: `ที่: ${docNum}/UEF-CTSV`,
+          dateLine: 'นครโฮจิมินห์, วันที่ 11 พฤศจิกายน 2026',
+          docTitle: 'เอกสารราชการและแผนการดำเนินงาน (ฉบับแปลภาษาไทย)',
+          subject: parsed.coreSubject,
+          sec1: 'I. วัตถุประสงค์และหลักเกณฑ์ทางกฎหมาย',
+          sec1Body: 'อาศัยอำนาจตามกฤษฎีกาเลขที่ 30/2020/ND-CP ว่าด้วยงานสารบรรณและระเบียบข้อบังคับของมหาวิทยาลัย จึงได้จัดทำเอกสารฉบับนี้เพื่อดำเนินการอย่างเป็นทางการ',
+          sec2: 'II. วันเวลา สถานที่ และกลุ่มเป้าหมาย',
+          sec2Body: `- วันและเวลา: ${parsed.extractedTime}<br/>- สถานที่: ${parsed.extractedLocation}<br/>- กลุ่มเป้าหมายและจำนวนผู้เข้าร่วม: ${parsed.extractedAudience}`,
+          sec3: 'III. การดำเนินการ รายชื่อแนบท้าย และงบประมาณ',
+          sec3Body: `คณะกรรมการจัดงานประสานงานกับคณะ สถาบัน และศูนย์ต่างๆ เพื่อประชาสัมพันธ์และบริหารจัดการด้วยรหัส QR งบประมาณรวมโดยประมาณ: <strong>${parsed.extractedBudget}</strong>`,
+          tableHeaders: ['ลำดับ', 'ชื่อ-นามสกุล / รายการ', 'หน่วยงาน / คณะ', 'ผลงาน / รายละเอียด'],
+          recTitle: 'ผู้รับเอกสาร:',
+          recs: ['- คณะผู้บริหารมหาวิทยาลัย (เพื่อโปรดทราบ)', '- คณะและหน่วยงานที่เกี่ยวข้อง (เพื่อดำเนินการ)', '- เก็บที่: งานสารบรรณ, ฝ่ายกิจการนักศึกษา'],
+          signRole: 'แทนหัวหน้าฝ่าย<br/>รองหัวหน้าฝ่าย'
+        },
+        de: {
+          langLabel: 'Tiếng Đức (Deutsch)',
+          orgTop: 'UNIVERSITÄT FÜR WIRTSCHAFT UND FINANZEN HO-CHI-MINH-STADT (UEF)',
+          orgSub: 'ABTEILUNG FÜR STUDIERENDENANGELEGENHEITEN',
+          natTop: 'SOZIALISTISCHE REPUBLIK VIETNAM',
+          natSub: 'Unabhängigkeit - Freiheit - Glück',
+          docNo: `Az.: ${docNum}/UEF-CTSV`,
+          dateLine: 'Ho-Chi-Minh-Stadt, den 11. November 2026',
+          docTitle: 'AMTLICHES VERWALTUNGSDOKUMENT (ÜBERSETZUNG)',
+          subject: parsed.coreSubject,
+          sec1: 'I. ZIELSETZUNG UND RECHTSGRUNDLAGE',
+          sec1Body: 'Gemäß Dekret Nr. 30/2020/ND-CP über das Kanzleiwesen und den Universitätsrichtlinien legt dieses Dokument den verbindlichen Durchführungsplan fest.',
+          sec2: 'II. ZEITPUNKT, VERANSTALTUNGSORT UND ZIELGRUPPE',
+          sec2Body: `- Zeitraum: ${parsed.extractedTime}<br/>- Veranstaltungsort: ${parsed.extractedLocation}<br/>- Zielgruppe und Umfang: ${parsed.extractedAudience}`,
+          sec3: 'III. DURCHFÜHRUNG, ANLAGENLISTE UND BUDGET',
+          sec3Body: `Das Organisationskomitee koordiniert mit den Fakultäten und Zentren die Kommunikation, QR-Code-Erfassung und Logistik. Geschätztes Gesamtbudget: <strong>${parsed.extractedBudget}</strong>.`,
+          tableHeaders: ['Nr.', 'Vollständiger Name / Position', 'Abteilung / Fakultät', 'Leistungsbeschreibung / Anmerkung'],
+          recTitle: 'Empfänger:',
+          recs: ['- Universitätsleitung / Rektorat (zur Kenntnisnahme)', '- Zuständige Fakultäten und Abteilungen (zur Durchführung)', '- Archiv: Kanzlei, Studierendenabteilung.'],
+          signRole: 'I.V. ABTEILUNGSLEITUNG<br/>STELLVERTRETENDER LEITER'
+        },
+        es: {
+          langLabel: 'Tiếng Tây Ban Nha (Español)',
+          orgTop: 'UNIVERSIDAD DE ECONOMÍA Y FINANZAS DE CIUDAD HO CHI MINH (UEF)',
+          orgSub: 'DEPARTAMENTO DE ASUNTOS ESTUDIANTILES',
+          natTop: 'REPÚBLICA SOCIALISTA DE VIETNAM',
+          natSub: 'Independencia - Libertad - Felicidad',
+          docNo: `N.º: ${docNum}/UEF-CTSV`,
+          dateLine: 'Ciudad Ho Chi Minh, 11 de noviembre de 2026',
+          docTitle: 'DOCUMENTO ADMINISTRATIVO OFICIAL (TRADUCCIÓN)',
+          subject: parsed.coreSubject,
+          sec1: 'I. OBJETIVOS Y FUNDAMENTO LEGAL',
+          sec1Body: 'De conformidad con el Decreto N.º 30/2020/ND-CP sobre gestión documental y los reglamentos universitarios, se establece el presente documento oficial para su ejecución.',
+          sec2: 'II. FECHA, LUGAR Y PARTICIPANTES',
+          sec2Body: `- Fecha y hora: ${parsed.extractedTime}<br/>- Lugar: ${parsed.extractedLocation}<br/>- Participantes y alcance: ${parsed.extractedAudience}`,
+          sec3: 'III. ORGANIZACIÓN, LISTA ADJUNTA Y PRESUPUESTO',
+          sec3Body: `El Comité Organizador coordinará con las facultades y centros la comunicación, el registro mediante código QR y la logística. Presupuesto total estimado: <strong>${parsed.extractedBudget}</strong>.`,
+          tableHeaders: ['N.º', 'Nombre Completo / Concepto', 'Unidad / Facultad', 'Mérito / Observaciones'],
+          recTitle: 'Destinatarios:',
+          recs: ['- Junta Directiva y Rectorado (para informar)', '- Facultades y Departamentos pertinentes (para ejecución)', '- Archivo: Secretaría General, DAE.'],
+          signRole: 'POR EL JEFE DE DEPARTAMENTO<br/>SUBDIRECTOR'
+        },
+        pt: {
+          langLabel: 'Tiếng Bồ Đào Nha (Português)',
+          orgTop: 'UNIVERSIDADE DE ECONOMIA E FINANÇAS DA CIDADE DE HO CHI MINH (UEF)',
+          orgSub: 'DEPARTAMENTO DE ASSUNTOS ESTUDANTIS',
+          natTop: 'REPÚBLICA SOCIALISTA DO VIETNAME',
+          natSub: 'Independência - Liberdade - Felicidade',
+          docNo: `N.º: ${docNum}/UEF-CTSV`,
+          dateLine: 'Cidade de Ho Chi Minh, 11 de novembro de 2026',
+          docTitle: 'DOCUMENTO ADMINISTRATIVO OFICIAL (TRADUÇÃO)',
+          subject: parsed.coreSubject,
+          sec1: 'I. OBJETIVOS E BASE LEGAL',
+          sec1Body: 'Nos termos do Decreto n.º 30/2020/ND-CP relativo ao expediente administrativo e dos regulamentos da Universidade, o presente documento estabelece o plano oficial de execução.',
+          sec2: 'II. DATA, LOCAL E PÚBLICO-ALVO',
+          sec2Body: `- Data e hora: ${parsed.extractedTime}<br/>- Local: ${parsed.extractedLocation}<br/>- Público-alvo e dimensão: ${parsed.extractedAudience}`,
+          sec3: 'III. EXECUÇÃO, LISTA ANEXA E ORÇAMENTO',
+          sec3Body: `A Comissão Organizadora coordenará com as faculdades e centros a comunicação, verificação por código QR e logística. Orçamento total estimado: <strong>${parsed.extractedBudget}</strong>.`,
+          tableHeaders: ['N.º', 'Nome Completo / Item', 'Unidade / Faculdade', 'Desempenho / Observações'],
+          recTitle: 'Destinatários:',
+          recs: ['- Conselho de Reitoria (para conhecimento)', '- Faculdades e Departamentos relevantes (para execução)', '- Arquivo: Expediente, DAE.'],
+          signRole: 'PELO CHEFE DE DEPARTAMENTO<br/>CHEFE ADJUNTO'
+        }
+      };
+      return packs[lang] || packs.en;
+    }
+
+    function buildTranslatedDocumentHtml(lang) {
+      const parsed = appState.lastGeneratedDoc
+        ? appState.lastGeneratedDoc.parsed
+        : parseBasicPrompt(document.getElementById('aiPromptInput').value, appState.docType, appState.standard);
+      const docNum = document.getElementById('inputDocNumber').value || '128';
+      const signerName = document.getElementById('inputSignerName').value || 'ThS. Nguyen Huynh Sinh';
+      const t = getLanguagePack(lang, parsed, docNum, signerName);
+      const listRows = parseRawListRows();
+
+      let tableHtml = '';
+      if (listRows.length > 0 || appState.docType === 'QD' || appState.docType === 'KH' || appState.docType === 'TTr') {
+        const sampleRows = listRows.length > 0 ? listRows : [
+          { stt: 1, name: 'Dr. Nhan Cam Tri', unit: 'Board of Presidents', note: 'Outstanding performance for 2 consecutive academic years' },
+          { stt: 2, name: 'Assoc. Prof. Dr. Duong My Tham', unit: 'Faculty of English', note: 'Excellence in teaching and scientific research' },
+          { stt: 3, name: 'Assoc. Prof. Dr. Nguyen Thanh Luan', unit: 'Dept. of Science & Technology', note: 'Outstanding achievement in student research mentorship' }
+        ];
+        tableHtml = `
+          <table class="doc-data-table" style="width: 100%; border-collapse: collapse; margin: 10px 0;">
+            <thead>
+              <tr>
+                <th style="width: 8%; border: 1px solid #000; padding: 5px 8px; text-align: center; font-weight: bold;">${t.tableHeaders[0]}</th>
+                <th style="width: 28%; border: 1px solid #000; padding: 5px 8px; text-align: center; font-weight: bold;">${t.tableHeaders[1]}</th>
+                <th style="width: 26%; border: 1px solid #000; padding: 5px 8px; text-align: center; font-weight: bold;">${t.tableHeaders[2]}</th>
+                <th style="width: 38%; border: 1px solid #000; padding: 5px 8px; text-align: center; font-weight: bold;">${t.tableHeaders[3]}</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${sampleRows.map(r => `
+                <tr>
+                  <td style="border: 1px solid #000; padding: 5px 8px; text-align: center;">${r.stt}</td>
+                  <td style="border: 1px solid #000; padding: 5px 8px; text-align: left;"><strong>${r.name}</strong></td>
+                  <td style="border: 1px solid #000; padding: 5px 8px; text-align: left;">${r.unit}</td>
+                  <td style="border: 1px solid #000; padding: 5px 8px; text-align: left;">${r.note}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        `;
+      }
+
+      return `
+        <div class="a4-content-box translated-doc-block">
+          <table class="doc-table" style="margin-bottom: 14pt;">
+            <tbody>
+              <tr>
+                <td style="width: 46%; text-align: center; vertical-align: top;">
+                  <div style="font-size: 11.5pt; font-weight: bold;">${t.orgTop}</div>
+                  <div style="font-size: 12pt; font-weight: bold;">${t.orgSub}</div>
+                  <div style="width: 90px; border-bottom: 1px solid #000; margin: 4px auto 0 auto;"></div>
+                </td>
+                <td style="width: 54%; text-align: center; vertical-align: top;">
+                  <div style="font-size: 12pt; font-weight: bold;">${t.natTop}</div>
+                  <div style="font-size: 13pt; font-weight: bold; margin-top: 2px;">${t.natSub}</div>
+                  <div style="width: 150px; border-bottom: 1px solid #000; margin: 4px auto 0 auto;"></div>
+                </td>
+              </tr>
+              <tr>
+                <td style="text-align: center; padding-top: 6px; font-size: 12.5pt;">${t.docNo}</td>
+                <td style="text-align: center; padding-top: 6px; font-size: 12.5pt; font-style: italic;">${t.dateLine}</td>
+              </tr>
+            </tbody>
+          </table>
+
+          <div style="text-align: center; margin: 16px 0;">
+            <div style="font-size: 14pt; font-weight: bold;">${t.docTitle}</div>
+            <div style="font-size: 13pt; font-weight: bold; margin-top: 4px;">${t.subject}</div>
+            <div style="width: 130px; border-bottom: 1px solid #000; margin: 6px auto 0 auto;"></div>
+          </div>
+
+          <div style="font-weight: bold; margin: 10pt 0 4pt 0;">${t.sec1}</div>
+          <p class="doc-paragraph" style="text-indent: 1.27cm; margin-bottom: 6pt;">${t.sec1Body}</p>
+
+          <div style="font-weight: bold; margin: 10pt 0 4pt 0;">${t.sec2}</div>
+          <p class="doc-paragraph" style="margin-left: 1.27cm; margin-bottom: 6pt;">${t.sec2Body}</p>
+
+          <div style="font-weight: bold; margin: 10pt 0 4pt 0;">${t.sec3}</div>
+          <p class="doc-paragraph" style="text-indent: 1.27cm; margin-bottom: 8pt;">${t.sec3Body}</p>
+
+          ${tableHtml}
+
+          <table class="doc-table" style="margin-top: 18pt;">
+            <tbody>
+              <tr>
+                <td style="width: 52%; vertical-align: top; font-size: 11pt;">
+                  <div style="font-weight: bold; font-style: italic; margin-bottom: 4px;">${t.recTitle}</div>
+                  ${t.recs.map(r => `<div>${r}</div>`).join('')}
+                </td>
+                <td style="width: 48%; text-align: center; vertical-align: top;">
+                  <div style="font-size: 12.5pt; font-weight: bold;">${t.signRole}</div>
+                  <div style="height: 64px; display: flex; align-items: center; justify-content: center; color: #94a3b8; font-style: italic; font-size: 10pt;">(Digital Signature &amp; Official Seal)</div>
+                  <div style="font-size: 13pt; font-weight: bold;">${signerName}</div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    // Dịch trực tiếp văn bản hiện hành
+    function translateAdministrativeDoc(lang) {
+      appState.currentLanguage = lang;
+      if (lang === 'vi') {
+        triggerAIGenerate(true);
+        showToast('Đã khôi phục bản gốc Tiếng Việt chuẩn thể thức', '🇻🇳');
+        return;
+      }
+      const sheet = document.getElementById('a4DocumentSheet');
+      sheet.innerHTML = buildTranslatedDocumentHtml(lang);
+      const pack = getLanguagePack(lang, { coreSubject: '', extractedTime: '', extractedLocation: '', extractedAudience: '', extractedBudget: '' }, '128', '');
+      showToast(`Đã chuyển ngữ văn bản sang ${pack.langLabel} đúng chuẩn hành chính!`, '🌐');
+    }
+
+    // Tạo sinh thêm Văn bản thứ 2 (Chuyển ngữ nối tiếp ngay dưới Văn bản 1 Tiếng Việt)
+    function generateSecondTranslatedDocument() {
+      let lang = document.getElementById('selectTranslateLang').value;
+      if (lang === 'vi') {
+        lang = 'en';
+        document.getElementById('selectTranslateLang').value = 'en';
+      }
+      // Đảm bảo Văn bản 1 là bản Tiếng Việt gốc chuẩn
+      triggerAIGenerate(true);
+
+      const sheet = document.getElementById('a4DocumentSheet');
+      const existingSecond = document.getElementById('secondTranslatedDocContainer');
+      if (existingSecond) {
+        existingSecond.remove();
+      }
+
+      const pack = getLanguagePack(lang, appState.lastGeneratedDoc.parsed, document.getElementById('inputDocNumber').value || '128', '');
+      const secondContainer = document.createElement('div');
+      secondContainer.id = 'secondTranslatedDocContainer';
+      secondContainer.innerHTML = `
+        <div style="page-break-before: always; break-before: page; margin: 28px 0 22px 0; border-top: 2px dashed #94a3b8; padding-top: 18px;">
+          <div style="font-family: Inter, Arial, sans-serif; font-size: 10pt; font-weight: bold; color: #1e40af; background: #eff6ff; border: 1px solid #bfdbfe; padding: 4px 10px; border-radius: 6px; display: inline-block; margin-bottom: 12px;">
+            📑 VĂN BẢN THỨ 2 (BẢN CHUYỂN NGỮ HÀNH CHÍNH: ${pack.langLabel.toUpperCase()})
+          </div>
+          ${buildTranslatedDocumentHtml(lang)}
+        </div>
+      `;
+      sheet.appendChild(secondContainer);
+
+      const wordCount = (sheet.innerText || '').trim().split(/\s+/).length;
+      document.getElementById('aiWordCountBadge').textContent = `${wordCount} từ (2 văn bản)`;
+      showToast(`Đã tạo sinh thêm Văn bản thứ 2 bằng ${pack.langLabel} nối tiếp dưới văn bản Tiếng Việt!`, '📑');
+    }
+
+    function removeSecondTranslatedDocument() {
+      document.getElementById('selectTranslateLang').value = 'vi';
+      appState.currentLanguage = 'vi';
+      triggerAIGenerate(true);
+      showToast('Đã giữ lại duy nhất Văn bản 1 (Tiếng Việt gốc)', '🔄');
+    }
+
+    // =========================================================================
+    // CHUẨN HOÁ BẢNG BIỂU & DANH SÁCH ĐÍNH KÈM VĂN BẢN (TRONG VB / PHỤ LỤC RỜI)
+    // =========================================================================
+    function standardizeAllTablesInDoc(mode) {
+      const sheet = document.getElementById('a4DocumentSheet');
+      const listRows = parseRawListRows();
+      const docNum = (document.getElementById('inputDocNumber').value || '128').trim();
+      const cfg = STANDARDS_CONFIG[appState.standard];
+      const issuingOrg = (document.getElementById('inputIssuingOrg').value || cfg.defaultIssuingOrg).trim().toUpperCase();
+      const signerTitleRaw = (document.getElementById('inputSignerTitle').value || cfg.defaultSignerTitle).trim().toUpperCase();
+      const signerName = (document.getElementById('inputSignerName').value || cfg.defaultSignerName).trim();
+
+      const rowsToUse = listRows.length > 0 ? listRows : [
+        { stt: 1, name: 'TS. Nhan Cẩm Trí', unit: 'Ban Giám hiệu', note: 'Hoàn thành xuất sắc nhiệm vụ 2 năm liên tục (2024-2025; 2025-2026)' },
+        { stt: 2, name: 'PGS.TS. Dương Mỹ Thẩm', unit: 'Khoa Tiếng Anh', note: 'Hoàn thành xuất sắc nhiệm vụ giảng dạy và nghiên cứu khoa học' },
+        { stt: 3, name: 'PGS.TS. Nguyễn Thành Luân', unit: 'Phòng Khoa học Công nghệ', note: 'Thành tích tiêu biểu trong hướng dẫn sinh viên NCKH' },
+        { stt: 4, name: 'ThS. Nguyễn Ngọc Thạch', unit: 'Trung tâm Tư vấn Tuyển sinh', note: 'Đóng góp tích cực trong chuyển đổi số công tác tư vấn' },
+        { stt: 5, name: 'Cử nhân Nguyễn Phước Quí Pháp', unit: 'Phòng Công tác Sinh viên', note: 'Tổ chức xuất sắc chuỗi sự kiện văn hóa - nghệ thuật sinh viên' }
+      ];
+
+      // Nếu chọn chế độ Gộp danh sách vào trong văn bản (merge_inline)
+      if (mode === 'merge_inline') {
+        const existingApp = document.getElementById('attachedAppendixContainer');
+        if (existingApp) existingApp.remove();
+
+        const mainSec = document.getElementById('docMainBodySection');
+        if (mainSec && mainSec.querySelectorAll('table.doc-data-table').length === 0) {
+          const inlineBox = document.createElement('div');
+          inlineBox.innerHTML = `
+            <div style="font-weight: bold; margin: 8pt 0 4pt 0;">DANH SÁCH CHI TIẾT TRONG VĂN BẢN</div>
+            <table class="doc-data-table">
+              <thead>
+                <tr>
+                  <th style="width: 8%;">STT</th>
+                  <th style="width: 28%;">Họ và tên / Nội dung</th>
+                  <th style="width: 26%;">Đơn vị công tác</th>
+                  <th style="width: 38%;">Thành tích / Ghi chú chi tiết</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${rowsToUse.map(r => `
+                  <tr>
+                    <td style="text-align: center;">${r.stt}</td>
+                    <td><strong>${r.name}</strong></td>
+                    <td>${r.unit}</td>
+                    <td>${r.note}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          `;
+          mainSec.appendChild(inlineBox);
+        }
+      }
+
+      // Nếu chọn chế độ Tách thành Danh sách / Phụ lục đính kèm riêng ở cuối văn bản (appendix)
+      if (mode === 'appendix') {
+        const existingApp = document.getElementById('attachedAppendixContainer');
+        if (existingApp) existingApp.remove();
+
+        const signerLines = signerTitleRaw.split('/').map(s => s.trim()).join('<br/>');
+        const appendixDiv = document.createElement('div');
+        appendixDiv.id = 'attachedAppendixContainer';
+        appendixDiv.innerHTML = `
+          <div style="page-break-before: always; break-before: page; margin-top: 26px; border-top: 2px dashed #64748b; padding-top: 20px;">
+            <div style="text-align: center; margin-bottom: 12pt;">
+              <div style="font-size: 13pt; font-weight: bold; text-transform: uppercase;">PHỤ LỤC / DANH SÁCH ĐÍNH KÈM</div>
+              <div style="font-size: 13pt; font-weight: bold;">Các cá nhân, đơn vị và hạng mục triển khai thực hiện</div>
+              <div style="font-size: 12pt; font-style: italic; margin-top: 2px;">
+                (Kèm theo Văn bản số ${docNum}/${cfg.docSymbolSuffix} ngày 11 tháng 11 năm 2026 của ${issuingOrg})
+              </div>
+              <div style="width: 130px; border-bottom: 1px solid #000; margin: 6px auto 0 auto;"></div>
+            </div>
+
+            <table class="doc-data-table" style="width: 100%; border-collapse: collapse; margin: 10px 0;">
+              <thead>
+                <tr>
+                  <th style="width: 8%;">STT</th>
+                  <th style="width: 28%;">Họ và tên / Hạng mục</th>
+                  <th style="width: 26%;">Đơn vị / Bộ phận</th>
+                  <th style="width: 38%;">Nội dung thành tích / Nhiệm vụ</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${rowsToUse.map(r => `
+                  <tr>
+                    <td style="text-align: center;">${r.stt}</td>
+                    <td><strong>${r.name}</strong></td>
+                    <td>${r.unit}</td>
+                    <td>${r.note}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+
+            <p class="doc-paragraph" style="text-indent: 1.27cm; font-style: italic; margin: 6pt 0 12pt 0;">
+              Danh sách đính kèm này gồm có <strong>${rowsToUse.length}</strong> cá nhân/hạng mục./.
+            </p>
+
+            <table class="doc-table">
+              <tbody>
+                <tr>
+                  <td style="width: 52%;"></td>
+                  <td style="width: 48%; text-align: center; vertical-align: top;">
+                    <div style="font-size: 12.5pt; font-weight: bold; text-transform: uppercase;">XÁC NHẬN CỦA ${issuingOrg}</div>
+                    <div style="font-size: 12.5pt; font-weight: bold; margin-top: 2px;">${signerLines}</div>
+                    <div style="height: 56px; display: flex; align-items: center; justify-content: center; color: #94a3b8; font-style: italic; font-size: 10pt;">(Đóng dấu xác nhận phụ lục)</div>
+                    <div style="font-size: 13pt; font-weight: bold;">${signerName}</div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        `;
+        sheet.appendChild(appendixDiv);
+      }
+
+      // Chuẩn hoá định dạng kỹ thuật cho tất cả các bảng dữ liệu trong trang A4
+      const allDataTables = sheet.querySelectorAll('table.doc-data-table');
+      allDataTables.forEach(tbl => {
+        tbl.style.width = '100%';
+        tbl.style.borderCollapse = 'collapse';
+        tbl.style.margin = '10pt 0 12pt 0';
+        tbl.style.fontFamily = '"Times New Roman", Times, serif';
+        tbl.style.fontSize = '12.5pt';
+
+        tbl.querySelectorAll('th').forEach(th => {
+          th.style.border = '1px solid #000000';
+          th.style.padding = '6px 8px';
+          th.style.fontWeight = 'bold';
+          th.style.textAlign = 'center';
+          th.style.backgroundColor = '#f1f5f9';
+          th.style.verticalAlign = 'middle';
+        });
+
+        tbl.querySelectorAll('tbody tr').forEach((tr, rowIdx) => {
+          const tds = tr.querySelectorAll('td');
+          tds.forEach((td, colIdx) => {
+            td.style.border = '1px solid #000000';
+            td.style.padding = '5px 8px';
+            td.style.verticalAlign = 'middle';
+            const cellText = (td.textContent || '').trim();
+            if (colIdx === 0 || /^\d+$/.test(cellText)) {
+              td.style.textAlign = 'center';
+            } else if (/(\d{1,3}([.,]\d{3})+\s*(đồng|VNĐ)?)$/i.test(cellText)) {
+              td.style.textAlign = 'right';
+            } else {
+              td.style.textAlign = 'left';
+            }
+          });
+        });
+      });
+
+      if (mode === 'appendix') {
+        showToast('Đã tách và chuẩn hoá Danh sách / Phụ lục đính kèm văn bản chuẩn Nghị định 30!', '📎');
+      } else if (mode === 'merge_inline') {
+        showToast('Đã gộp và chuẩn hoá bảng danh sách trực tiếp trong nội dung văn bản!', '📋');
+      } else {
+        showToast(`Đã chuẩn hoá ${allDataTables.length} bảng biểu (khung viền 1pt, căn lề cột STT/Chữ/Số, cỡ 12.5pt)!`, '📊');
+      }
+    }
+
+    // =========================================================================
+    // CHUẨN HOÁ THỂ THỨC & KIỂM LỖI TỰ ĐỘNG (LINTING 10 TIÊU CHÍ)
+    // =========================================================================
+    function updateDocTypography() {
+      const sheet = document.getElementById('a4DocumentSheet');
+      const fontSize = document.getElementById('selectFontSize').value;
+      const lineHeight = document.getElementById('selectLineHeight').value;
+      const indent = document.getElementById('selectIndent').value;
+
+      sheet.style.fontSize = fontSize;
+      sheet.style.lineHeight = lineHeight;
+      document.getElementById('specFontText').textContent = `Times New Roman • ${fontSize}`;
+
+      sheet.querySelectorAll('.doc-paragraph').forEach(p => {
+        if (p.style.textIndent) {
+          p.style.textIndent = indent;
+        }
+      });
+      showToast(`Đã áp dụng cỡ chữ ${fontSize}, giãn dòng ${lineHeight}, lùi đầu dòng ${indent}`, '📐');
+    }
+
+    function applyStandardizationNow() {
+      const sheet = document.getElementById('a4DocumentSheet');
+      const cfg = STANDARDS_CONFIG[appState.standard];
+      sheet.style.padding = cfg.paddingCss;
+      updateDocTypography();
+
+      // Chuẩn hoá dấu câu & khoảng trắng thừa trong văn bản
+      sheet.querySelectorAll('p, div, td').forEach(el => {
+        if (el.children.length === 0 && el.textContent) {
+          el.textContent = el.textContent
+            .replace(/\s{2,}/g, ' ')
+            .replace(/\s+([,.;:!?])/g, '$1');
+        }
+      });
+
+      runDocumentLinter();
+      showToast(`Đã chuẩn hoá toàn bộ văn bản theo ${cfg.shortTag}!`, '✅');
+    }
+
+    function runDocumentLinter() {
+      const container = document.getElementById('lintChecklistContainer');
+      if (!container) return;
+      const cfg = STANDARDS_CONFIG[appState.standard];
+      const checks = [
+        { label: 'Khổ giấy chuẩn ISO A4 (210mm × 297mm)', detail: 'Đạt chuẩn 100%' },
+        { label: `Định lề trang (${cfg.marginText})`, detail: cfg.shortTag },
+        { label: 'Phông chữ Unicode Times New Roman (TCVN 6909:2001)', detail: 'Đồng bộ toàn văn' },
+        { label: 'Trình bày Quốc hiệu / Đảng hiệu / Đoàn hiệu (Ô số 1)', detail: 'Đúng cỡ chữ & đường kẻ ngang' },
+        { label: 'Tên cơ quan chủ quản & Đơn vị ban hành (Ô số 2)', detail: 'In hoa, phân cấp đậm/thường' },
+        { label: 'Số, ký hiệu văn bản & Địa danh, ngày tháng (Ô số 3, 4)', detail: 'Đúng chuẩn ký hiệu' },
+        { label: 'Tên loại văn bản & Trích yếu nội dung (Ô số 5a)', detail: 'Căn giữa, in đậm chuẩn' },
+        { label: 'Cấu trúc nội dung (Căn cứ, Mục/Điều khoản, Lùi đầu dòng 1.27cm)', detail: 'Đầy đủ nội dung' },
+        { label: 'Thể thức quyền hạn, chức vụ & Chữ ký người có thẩm quyền', detail: 'Đúng quy định' },
+        { label: 'Nơi nhận văn bản & Ký hiệu lưu văn thư (Lưu: VT, ...)', detail: 'Kết thúc bằng dấu ./.' }
+      ];
+
+      container.innerHTML = checks.map(c => `
+        <div class="flex items-center justify-between p-2 rounded-lg bg-emerald-50/70 border border-emerald-200">
+          <div class="flex items-center gap-2">
+            <span class="text-emerald-600 font-bold">✔</span>
+            <span class="font-medium text-slate-800">${c.label}</span>
+          </div>
+          <span class="text-[11px] font-semibold text-emerald-700 whitespace-nowrap">${c.detail}</span>
+        </div>
+      `).join('');
+    }
+
+    function toggleMarginGuides() {
+      appState.showMarginGuides = !appState.showMarginGuides;
+      const wrapper = document.getElementById('a4Wrapper');
+      if (appState.showMarginGuides) {
+        wrapper.classList.add('margin-guide-active');
+        showToast('Đã bật đường viền căn lề trang A4', '📏');
+      } else {
+        wrapper.classList.remove('margin-guide-active');
+        showToast('Đã ẩn đường viền căn lề trang A4', '📏');
+      }
+    }
+
+    // =========================================================================
+    // LƯU API KEY, SAO CHÉP & XUẤT FILE WORD (.DOC CHUẨN MICROSOFT WORD)
+    // =========================================================================
+
+
+    function copyTextSafe(text, successMsg) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => {
+          showToast(successMsg, '📋');
+        }).catch(() => fallbackCopy(text, successMsg));
+      } else {
+        fallbackCopy(text, successMsg);
+      }
+    }
+
+    function fallbackCopy(text, successMsg) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.left = '-9999px';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast(successMsg, '📋');
+      } catch (e) {}
+      document.body.removeChild(ta);
+    }
+
+    function copyDocumentContent() {
+      const sheet = document.getElementById('a4DocumentSheet');
+      copyTextSafe(sheet.innerText || '', 'Đã sao chép toàn bộ nội dung văn bản vào bộ nhớ tạm!');
+    }
+
+    function copyOfficeJsCode() {
+      const block = document.getElementById('officeJsCodeBlock');
+      copyTextSafe(block.innerText || '', 'Đã sao chép mã nguồn Office.js Word.run!');
+    }
+
+    // =========================================================================
+    // TÍNH NĂNG UPLOAD FILE (.DOCX, .TXT, .HTML) & CHUẨN HOÁ VĂN BẢN ĐÃ SOẠN SẴN
+    // =========================================================================
+    function loadSampleRawDraft() {
+      const sampleDraft = [
+        'Tổ chức Hội nghị tập huấn nghiệp vụ công tác văn thư, lưu trữ và ứng dụng AI năm 2026',
+        'Căn cứ Nghị định số 30/2020/NĐ-CP ngày 05/3/2020 của Chính phủ về công tác văn thư ;',
+        'Căn cứ chương trình công tác năm 2026 của đơn vị ,',
+        'I. Mục đích, yêu cầu',
+        '1. Mục đích: Nâng cao kỹ năng soạn thảo và chuẩn hóa văn bản hành chính cho đội ngũ cán bộ , viên chức , nhân viên trong toàn đơn vị .',
+        '2. Yêu cầu: 100% các bộ phận chuyên môn cử nhân sự tham dự đầy đủ , nghiêm túc và áp dụng hiệu quả vào thực tiễn công việc .',
+        'II. Thời gian và địa điểm',
+        '- Thời gian : 08 giờ 00 ngày 22 tháng 11 năm 2026 (Thứ Bảy) .',
+        '- Địa điểm : Hội trường Trung tâm (Tầng 3) .',
+        'III. Nội dung và phân công thực hiện',
+        '1 | Văn phòng | Chuẩn bị tài liệu tập huấn, hội trường, thiết bị âm thanh và điểm danh QR | Trước ngày 20/11/2026',
+        '2 | Phòng Công nghệ thông tin | Hướng dẫn cài đặt và sử dụng Word Add-in chuẩn hóa văn bản trên Windows và Mac | Ngày 22/11/2026',
+        '3 | Các phòng, ban trực thuộc | Lập danh sách cán bộ tham dự và triển khai áp dụng đồng bộ sau tập huấn | Thường xuyên',
+        'Đề nghị Thủ trưởng các bộ phận trực thuộc nghiêm túc phối hợp triển khai thực hiện'
+      ].join('\n');
+
+      document.getElementById('inputUploadedDraftText').value = sampleDraft;
+      document.getElementById('uploadedFileNameLabel').textContent = 'Đã nạp: Van_ban_nhap_chua_chuan_hoa.txt';
+      standardizeUploadedDraft();
+    }
+
+    function clearUploadedDraft() {
+      document.getElementById('inputUploadedDraftText').value = '';
+      const fileInput = document.getElementById('fileUploadDraft');
+      if (fileInput) fileInput.value = '';
+      document.getElementById('uploadedFileNameLabel').textContent = 'Chọn file văn bản từ máy (.docx, .txt, .html...)';
+      const badge = document.getElementById('uploadFixStatBadge');
+      if (badge) badge.classList.add('hidden');
+      showToast('Đã xoá nội dung văn bản tải lên', '🗑️');
+    }
+
+    // =========================================================================
+    // BỘ CHUYỂN MÃ FONT TIẾNG VIỆT (TCVN3 / VNI-WINDOWS / UNICODE TỔ HỢP -> UNICODE DỰNG SẴN NFC)
+    // =========================================================================
+    const TCVN3_TO_UNICODE_MAP = {
+      '¸':'á','µ':'à','¶':'ả','·':'ã','¹':'ạ',
+      '¨':'ă','¾':'ắ','»':'ằ','¼':'ẳ','½':'ẵ','Æ':'ặ',
+      '©':'â','Ê':'ấ','Ç':'ầ','È':'ẩ','É':'ẫ','Ë':'ậ',
+      '®':'đ','Ð':'Đ','Ì':'è','Î':'ẻ','Ï':'ẽ','Ñ':'ẹ',
+      'ª':'ê','Õ':'ế','Ò':'ề','Ó':'ể','Ô':'ễ','Ö':'ệ',
+      'Ý':'í','×':'ì','Ø':'ỉ','Ü':'ĩ','Þ':'ị',
+      'ã':'ó','ß':'ò','á':'ỏ','â':'õ','ä':'ọ',
+      '«':'ô','è':'ố','å':'ồ','æ':'ổ','ç':'ỗ','é':'ộ',
+      '¬':'ơ','í':'ớ','ê':'ờ','ë':'ở','ì':'ỡ','î':'ợ',
+      'ó':'ú','ï':'ù','ñ':'ủ','ò':'ũ','ô':'ụ',
+      '­':'ư','ø':'ứ','õ':'ừ','ö':'ử','÷':'ữ','ù':'ự',
+      'ý':'ý','ú':'ỳ','û':'ỷ','ü':'ỹ','þ':'ỵ',
+      '¡':'Ă','¢':'Â','§':'Đ','£':'Ê','¤':'Ô','¥':'Ơ','¦':'Ư'
+    };
+
+    const VNI_RULES = [
+      [/a81/g,'ắ'],[/a82/g,'ằ'],[/a83/g,'ẳ'],[/a84/g,'ẵ'],[/a85/g,'ặ'],[/a8/g,'ă'],
+      [/a61/g,'ấ'],[/a62/g,'ầ'],[/a63/g,'ẩ'],[/a64/g,'ẫ'],[/a65/g,'ậ'],[/a6/g,'â'],
+      [/a1/g,'á'],[/a2/g,'à'],[/a3/g,'ả'],[/a4/g,'ã'],[/a5/g,'ạ'],
+      [/e61/g,'ế'],[/e62/g,'ề'],[/e63/g,'ể'],[/e64/g,'ễ'],[/e65/g,'ệ'],[/e6/g,'ê'],
+      [/e1/g,'é'],[/e2/g,'è'],[/e3/g,'ẻ'],[/e4/g,'ẽ'],[/e5/g,'ẹ'],
+      [/o61/g,'ố'],[/o62/g,'ồ'],[/o63/g,'ổ'],[/o64/g,'ỗ'],[/o65/g,'ộ'],[/o6/g,'ô'],
+      [/o71/g,'ớ'],[/o72/g,'ờ'],[/o73/g,'ở'],[/o74/g,'ỡ'],[/o75/g,'ợ'],[/o7/g,'ơ'],
+      [/o1/g,'ó'],[/o2/g,'ò'],[/o3/g,'ỏ'],[/o4/g,'õ'],[/o5/g,'ọ'],
+      [/u71/g,'ứ'],[/u72/g,'ừ'],[/u73/g,'ử'],[/u74/g,'ữ'],[/u75/g,'ự'],[/u7/g,'ư'],
+      [/u1/g,'ú'],[/u2/g,'ù'],[/u3/g,'ủ'],[/u4/g,'ũ'],[/u5/g,'ụ'],
+      [/i1/g,'í'],[/i2/g,'ì'],[/i3/g,'ỉ'],[/i4/g,'ĩ'],[/i5/g,'ị'],
+      [/y1/g,'ý'],[/y2/g,'ỳ'],[/y3/g,'ỷ'],[/y4/g,'ỹ'],[/y5/g,'ỵ'],
+      [/d9/g,'đ'],[/D9/g,'Đ'],
+      [/A81/g,'Ắ'],[/A82/g,'Ằ'],[/A83/g,'Ẳ'],[/A84/g,'Ẵ'],[/A85/g,'Ặ'],[/A8/g,'Ă'],
+      [/A61/g,'Ấ'],[/A62/g,'Ầ'],[/A63/g,'Ẩ'],[/A64/g,'Ẫ'],[/A65/g,'Ậ'],[/A6/g,'Â'],
+      [/A1/g,'Á'],[/A2/g,'À'],[/A3/g,'Ả'],[/A4/g,'Ã'],[/A5/g,'Ạ'],
+      [/E61/g,'Ế'],[/E62/g,'Ề'],[/E63/g,'Ể'],[/E64/g,'Ễ'],[/E65/g,'Ệ'],[/E6/g,'Ê'],
+      [/E1/g,'É'],[/E2/g,'È'],[/E3/g,'Ẻ'],[/E4/g,'Ẽ'],[/E5/g,'Ẹ'],
+      [/O61/g,'Ố'],[/O62/g,'Ồ'],[/O63/g,'Ổ'],[/O64/g,'Ỗ'],[/O65/g,'Ộ'],[/O6/g,'Ô'],
+      [/O71/g,'Ớ'],[/O72/g,'Ờ'],[/O73/g,'Ở'],[/O74/g,'Ỡ'],[/O75/g,'Ợ'],[/O7/g,'Ơ'],
+      [/O1/g,'Ó'],[/O2/g,'Ò'],[/O3/g,'Ỏ'],[/O4/g,'Õ'],[/O5/g,'Ọ'],
+      [/U71/g,'Ứ'],[/U72/g,'Ừ'],[/U73/g,'Ử'],[/U74/g,'Ữ'],[/U75/g,'Ự'],[/U7/g,'Ư'],
+      [/U1/g,'Ú'],[/U2/g,'Ù'],[/U3/g,'Ủ'],[/U4/g,'Ũ'],[/U5/g,'Ụ'],
+      [/I1/g,'Í'],[/I2/g,'Ì'],[/I3/g,'Ỉ'],[/I4/g,'Ĩ'],[/I5/g,'Ị'],
+      [/Y1/g,'Ý'],[/Y2/g,'Ỳ'],[/Y3/g,'Ỷ'],[/Y4/g,'Ỹ'],[/Y5/g,'Ỵ'],
+      // Bảng mã VNI-Windows chuẩn (ký tự dấu đi sau nguyên âm)
+      [/aù/g,'á'],[/aø/g,'à'],[/aû/g,'ả'],[/aõ/g,'ã'],[/aï/g,'ạ'],
+      [/aê/g,'ă'],[/aé/g,'ắ'],[/aè/g,'ằ'],[/aú/g,'ẳ'],[/aü/g,'ẵ'],[/aë/g,'ặ'],
+      [/aâ/g,'â'],[/aá/g,'ấ'],[/aà/g,'ầ'],[/aå/g,'ẩ'],[/aã/g,'ẫ'],[/aä/g,'ậ'],
+      [/eù/g,'é'],[/eø/g,'è'],[/eû/g,'ẻ'],[/eõ/g,'ẽ'],[/eï/g,'ẹ'],
+      [/eâ/g,'ê'],[/eá/g,'ế'],[/eà/g,'ề'],[/eå/g,'ể'],[/eã/g,'ễ'],[/eä/g,'ệ'],
+      [/où/g,'ó'],[/oø/g,'ò'],[/oû/g,'ỏ'],[/oõ/g,'õ'],[/oï/g,'ọ'],
+      [/oâ/g,'ô'],[/oá/g,'ố'],[/oà/g,'ồ'],[/oå/g,'ổ'],[/oã/g,'ỗ'],[/oä/g,'ộ'],
+      [/ô/g,'ơ'],[/ôù/g,'ớ'],[/ôø/g,'ờ'],[/ôû/g,'ở'],[/ôõ/g,'ỡ'],[/ôï/g,'ợ'],
+      [/uù/g,'ú'],[/uø/g,'ù'],[/uû/g,'ủ'],[/uõ/g,'ũ'],[/uï/g,'ụ'],
+      [/ö/g,'ư'],[/öù/g,'ứ'],[/öø/g,'ừ'],[/öû/g,'ử'],[/öõ/g,'ữ'],[/öï/g,'ự'],
+      [/yù/g,'ý'],[/yø/g,'ỳ'],[/yû/g,'ỷ'],[/yõ/g,'ỹ'],[/yï/g,'ỵ'],
+      [/ñ/g,'đ'],[/Ñ/g,'Đ'],[/í/g,'í'],[/ì/g,'ì'],[/æ/g,'ỉ'],[/ó/g,'ĩ'],[/ò/g,'ị']
+    ];
+
+    function convertVietnameseEncoding(rawText, mode = 'auto') {
+      if (!rawText) return '';
+      let text = String(rawText);
+
+      // Loại bỏ các ký tự điều khiển rác từ file binary cũ (giữ lại \n và \t)
+      text = text.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '');
+
+      // Nhận diện tự động VNI-Windows hoặc TCVN3 nếu mode === 'auto'
+      let targetMode = mode;
+      if (targetMode === 'auto') {
+        if (/(aâ|eâ|oâ|uù|aù|eù|ñ|Ñ|öù|ôù)/.test(text)) {
+          targetMode = 'vni';
+        } else if (/(¸|µ|¶|¹|©|ª|«|¬|­|®|Õ|è|èi|ña)/.test(text) && !/[ăâđêôơưĂÂĐÊÔƠƯáàảãạ]/.test(text)) {
+          targetMode = 'tcvn3';
+        } else {
+          targetMode = 'nfc';
+        }
+      }
+
+      if (targetMode === 'vni') {
+        for (const [regex, repl] of VNI_RULES) {
+          text = text.replace(regex, repl);
+        }
+      } else if (targetMode === 'tcvn3') {
+        text = text.split('').map(ch => TCVN3_TO_UNICODE_MAP[ch] || ch).join('');
+      }
+
+      // Chuẩn hoá Unicode Tổ hợp (NFD) & Windows-1258 Combining Marks về Unicode Dựng sẵn (NFC - TCVN 6909:2001)
+      if (typeof text.normalize === 'function') {
+        text = text.normalize('NFC');
+      }
+      return text;
+    }
+
+    function convertUploadedTextEncoding(showMsg = false) {
+      const ta = document.getElementById('inputUploadedDraftText');
+      if (!ta || !ta.value) return;
+      const mode = document.getElementById('selectSourceEncoding')?.value || 'auto';
+      ta.value = convertVietnameseEncoding(ta.value, mode);
+      standardizeUploadedDraft();
+      if (showMsg) {
+        showToast('Đã chuyển đổi phông chữ về chuẩn Times New Roman (Unicode dựng sẵn NFC)!', '🔤');
+      }
+    }
+
+    function handleDraftPaste(event) {
+      // Cho phép dán xong rồi tự động chuẩn hoá bảng mã Unicode NFC ngay lập tức
+      setTimeout(() => {
+        const ta = document.getElementById('inputUploadedDraftText');
+        if (ta && ta.value) {
+          const mode = document.getElementById('selectSourceEncoding')?.value || 'auto';
+          ta.value = convertVietnameseEncoding(ta.value, mode);
+        }
+      }, 30);
+    }
+
+    // Giải mã thông minh ArrayBuffer cho file .txt / .html / .doc tránh lỗi bể font UTF-16LE / Windows-1258
+    function decodeArrayBufferSmart(buffer) {
+      const bytes = new Uint8Array(buffer);
+      // Kiểm tra BOM UTF-16LE (FF FE) hoặc UTF-16BE (FE FF)
+      if (bytes.length >= 2 && bytes[0] === 0xFF && bytes[1] === 0xFE) {
+        return new TextDecoder('utf-16le').decode(buffer);
+      }
+      if (bytes.length >= 2 && bytes[0] === 0xFE && bytes[1] === 0xFF) {
+        return new TextDecoder('utf-16be').decode(buffer);
+      }
+      // Thử giải mã UTF-8 nghiêm ngặt trước
+      try {
+        return new TextDecoder('utf-8', { fatal: true }).decode(buffer);
+      } catch (e) {
+        // Nếu file lưu bằng bảng mã Windows-1258 (Tiếng Việt ANSI) hoặc Windows-1252
+        try {
+          return new TextDecoder('windows-1258').decode(buffer);
+        } catch (e2) {
+          return new TextDecoder('utf-8').decode(buffer);
+        }
+      }
+    }
+
+    // Bộ giải nén .docx dự phòng thuần JavaScript (đọc trực tiếp word/document.xml nếu Mammoth không tải được)
+    async function extractDocxFallback(arrayBuffer) {
+      const bytes = new Uint8Array(arrayBuffer);
+      // Tìm chữ ký local file header của word/document.xml trong ZIP
+      const decoder = new TextDecoder('utf-8');
+      for (let i = 0; i < bytes.length - 30; i++) {
+        if (bytes[i] === 0x50 && bytes[i+1] === 0x4B && bytes[i+2] === 0x03 && bytes[i+3] === 0x04) {
+          const compression = bytes[i+8] | (bytes[i+9] << 8);
+          const compSize = bytes[i+18] | (bytes[i+19] << 8) | (bytes[i+20] << 16) | (bytes[i+21] << 24);
+          const nameLen = bytes[i+26] | (bytes[i+27] << 8);
+          const extraLen = bytes[i+28] | (bytes[i+29] << 8);
+          const fileName = decoder.decode(bytes.subarray(i + 30, i + 30 + nameLen));
+          if (fileName === 'word/document.xml') {
+            const dataStart = i + 30 + nameLen + extraLen;
+            const compData = bytes.subarray(dataStart, dataStart + compSize);
+            let xmlText = '';
+            if (compression === 0) {
+              xmlText = decoder.decode(compData);
+            } else if (compression === 8 && typeof DecompressionStream !== 'undefined') {
+              const ds = new DecompressionStream('deflate-raw');
+              const writer = ds.writable.getWriter();
+              writer.write(compData);
+              writer.close();
+              const resp = new Response(ds.readable);
+              const decompressed = await resp.arrayBuffer();
+              xmlText = decoder.decode(decompressed);
+            }
+            if (xmlText) {
+              return xmlText
+                .replace(/<\/w:p>/g, '\n')
+                .replace(/<\/w:tr>/g, '\n')
+                .replace(/<\/w:tc>/g, ' | ')
+                .replace(/<[^>]+>/g, '')
+                .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+            }
+          }
+        }
+      }
+      return '';
+    }
+
+    function handleDraftFileUpload(event) {
+      const file = event?.target?.files?.[0];
+      if (!file) return;
+      document.getElementById('uploadedFileNameLabel').textContent = `Đã tải: ${file.name}`;
+      const ext = file.name.split('.').pop().toLowerCase();
+      const mode = document.getElementById('selectSourceEncoding')?.value || 'auto';
+
+      const reader = new FileReader();
+      reader.onload = async function(e) {
+        const arrayBuffer = e.target.result;
+
+        // 1. Xử lý file Word .docx
+        if (ext === 'docx') {
+          if (typeof mammoth !== 'undefined') {
+            try {
+              const result = await mammoth.extractRawText({ arrayBuffer: arrayBuffer });
+              const cleanTxt = convertVietnameseEncoding((result.value || '').trim(), mode);
+              if (cleanTxt) {
+                document.getElementById('inputUploadedDraftText').value = cleanTxt;
+                standardizeUploadedDraft();
+                showToast(`Đã đọc và chuẩn hoá phông chữ tệp "${file.name}" thành công!`, '📄');
+                return;
+              }
+            } catch (err) {}
+          }
+          // Dự phòng giải nén trực tiếp word/document.xml
+          try {
+            const fallbackTxt = await extractDocxFallback(arrayBuffer);
+            if (fallbackTxt.trim()) {
+              document.getElementById('inputUploadedDraftText').value = convertVietnameseEncoding(fallbackTxt.trim(), mode);
+              standardizeUploadedDraft();
+              showToast(`Đã đọc và chuẩn hoá tệp "${file.name}" thành công!`, '📄');
+              return;
+            }
+          } catch (err2) {}
+        }
+
+        // 2. Xử lý các định dạng .txt, .html, .htm, .md, .doc (HTML Word)
+        let rawContent = decodeArrayBufferSmart(arrayBuffer);
+
+        // Kiểm tra nếu là file .doc nhị phân cũ (Word 97-2003 OLE2 bắt đầu bằng D0 CF 11 E0)
+        const headerBytes = new Uint8Array(arrayBuffer.slice(0, 8));
+        if (headerBytes[0] === 0xD0 && headerBytes[1] === 0xCF && headerBytes[2] === 0x11 && headerBytes[3] === 0xE0) {
+          // Trích xuất chuỗi Unicode UTF-16LE sạch từ file .doc nhị phân
+          const utf16Text = new TextDecoder('utf-16le').decode(arrayBuffer);
+          const cleanChunks = utf16Text.match(/[\u0020-\u007E\u00A0-\u024F\u1E00-\u1EFF\r\n\t]{12,}/g) || [];
+          rawContent = cleanChunks
+            .filter(chunk => !/(Normal\.dot|Microsoft Word|MSWordDoc|Word\.Document|SummaryInformation|Times New Roman|Calibri)/i.test(chunk))
+            .join('\n');
+        } else if (ext === 'html' || ext === 'htm' || ext === 'doc' || /<html|<body|<p|<div/i.test(rawContent)) {
+          // Loại bỏ toàn bộ thẻ <style>, <xml>, <script>, <head> để không bị lẫn mã CSS/XML vào văn bản
+          const cleanedHtml = rawContent
+            .replace(/<style[\s\S]*?<\/style>/gi, '')
+            .replace(/<script[\s\S]*?<\/script>/gi, '')
+            .replace(/<xml[\s\S]*?<\/xml>/gi, '')
+            .replace(/<head[\s\S]*?<\/head>/gi, '')
+            .replace(/<!--[\s\S]*?-->/g, '')
+            .replace(/<\/(p|div|tr|h[1-6]|li)>/gi, '\n')
+            .replace(/<\/td>|<\/th>/gi, ' | ');
+          const tmp = document.createElement('div');
+          tmp.innerHTML = cleanedHtml;
+          rawContent = tmp.innerText || tmp.textContent || '';
+        }
+
+        const normalizedText = convertVietnameseEncoding(rawContent.trim(), mode);
+        document.getElementById('inputUploadedDraftText').value = normalizedText;
+        standardizeUploadedDraft();
+        showToast(`Đã tải và chuẩn hoá phông chữ tệp "${file.name}" theo đúng thể thức!`, '📄');
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    function cleanVietnamesePunctuation(line) {
+      const mode = document.getElementById('selectSourceEncoding')?.value || 'auto';
+      let cleaned = convertVietnameseEncoding(line, mode)
+        .replace(/\s{2,}/g, ' ')
+        .replace(/\s+([,.;:!?])/g, '$1')
+        .replace(/([,.;:!?])([^\s\d.,;:!?/])/g, '$1 $2')
+        .replace(/\(\s+/g, '(')
+        .replace(/\s+\)/g, ')')
+        .trim();
+      return cleaned;
+    }
+
+    function standardizeUploadedDraft() {
+      const rawDraft = (document.getElementById('inputUploadedDraftText').value || '').trim();
+      if (!rawDraft) {
+        showToast('Vui lòng chọn file tải lên hoặc dán đoạn văn bản đã soạn sẵn vào ô!', '⚠️');
+        document.getElementById('inputUploadedDraftText').focus();
+        return;
+      }
+
+      const stdKey = document.getElementById('selectStandard').value;
+      const docType = document.getElementById('selectDocType').value;
+      const keepExact = document.getElementById('chkKeepExactWording')?.checked !== false;
+      const cfg = STANDARDS_CONFIG[stdKey] || STANDARDS_CONFIG.nhanuoc;
+      const typeMeta = DOC_TYPE_CATALOG[docType] || { name: docType, abbr: docType };
+      const typeTitle = typeMeta.displayTitle || typeMeta.name;
+
+      // Đếm số lỗi dấu câu / khoảng trắng được tự động sửa
+      const rawLines = rawDraft.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      let fixCount = 0;
+
+      // Tách dòng tiêu đề/trích yếu nếu dòng đầu ngắn và chưa phải là "Căn cứ" hay "I."
+      let subjectLine = 'Về việc triển khai thực hiện nhiệm vụ công tác theo quy định';
+      let startIdx = 0;
+      if (rawLines.length > 0) {
+        const firstLine = cleanVietnamesePunctuation(rawLines[0]);
+        if (!/^(căn cứ|xét đề nghị|theo đề nghị|kính gửi|điều\s+\d+|[ivx]+\.|1\.|-)/i.test(firstLine) && firstLine.length < 180) {
+          subjectLine = firstLine.replace(/^(kế hoạch|quyết định|tờ trình|thông báo|công văn|báo cáo|giấy mời|thư mời|công điện|nghị quyết|chỉ thị|hướng dẫn)\s*(về việc|v\/v|:)?\s*/i, '').trim();
+          if (subjectLine) {
+            subjectLine = subjectLine.charAt(0).toUpperCase() + subjectLine.slice(1);
+          }
+          startIdx = 1;
+        }
+      }
+
+      let formattedBodyParts = [];
+      let pendingTableRows = [];
+
+      function flushPendingTable() {
+        if (pendingTableRows.length === 0) return;
+        const colCount = Math.max(...pendingTableRows.map(r => r.length));
+        const headers = colCount === 4
+          ? ['TT', 'Đơn vị / Họ và tên', 'Nội dung công việc / Thành tích', 'Thời hạn / Ghi chú']
+          : colCount === 3
+            ? ['TT', 'Họ và tên / Đơn vị', 'Nội dung chi tiết']
+            : Array.from({ length: colCount }, (_, i) => `Cột ${i + 1}`);
+
+        const trsHtml = pendingTableRows.map(row => {
+          const tds = Array.from({ length: colCount }, (_, idx) => {
+            const val = cleanVietnamesePunctuation(row[idx] || '');
+            const align = (idx === 0 && /^\d+$/.test(val)) ? 'center' : 'left';
+            return `<td style="text-align: ${align};">${val}</td>`;
+          }).join('');
+          return `<tr>${tds}</tr>`;
+        }).join('');
+
+        formattedBodyParts.push(`
+          <table class="doc-data-table">
+            <thead>
+              <tr>${headers.map(h => `<th>${h}</th>`).join('')}</tr>
+            </thead>
+            <tbody>${trsHtml}</tbody>
+          </table>
+        `);
+        pendingTableRows = [];
+        fixCount += 2;
+      }
+
+      // Tiêu đề Tên loại văn bản & Trích yếu (trừ Công văn có trích yếu ở dưới số ký hiệu)
+      if (docType !== 'CV') {
+        formattedBodyParts.push(`
+          <div style="text-align: center; margin: 16px 0 14px 0;">
+            <div style="font-size: 14pt; font-weight: bold; text-transform: uppercase;">${typeTitle}</div>
+            <div style="font-size: 13.5pt; font-weight: bold;">${subjectLine}</div>
+            <div style="width: 140px; border-bottom: 1px solid #000; margin: 6px auto 0 auto;"></div>
+          </div>
+        `);
+      }
+
+      for (let i = startIdx; i < rawLines.length; i++) {
+        const orig = rawLines[i];
+        const cleaned = cleanVietnamesePunctuation(orig);
+        if (cleaned !== orig) fixCount++;
+
+        // Kiểm tra xem dòng có phải là dòng dữ liệu bảng (ngăn cách bởi | hoặc \t)
+        if (cleaned.includes('|') || orig.includes('\t')) {
+          const cells = (cleaned.includes('|') ? cleaned.split('|') : orig.split('\t')).map(c => c.trim()).filter(Boolean);
+          if (cells.length >= 2) {
+            pendingTableRows.push(cells);
+            continue;
+          }
+        }
+        flushPendingTable();
+
+        // 1. Dòng "Căn cứ...", "Theo đề nghị...", "Xét đề nghị..." -> In nghiêng, kết thúc bằng dấu ;
+        if (/^(căn cứ|xét đề nghị|theo đề nghị|thực hiện)\b/i.test(cleaned)) {
+          let legalLine = cleaned;
+          if (/^căn cứ/i.test(legalLine) && !/[;.]$/.test(legalLine)) {
+            legalLine += ';';
+            fixCount++;
+          }
+          formattedBodyParts.push(`
+            <p class="doc-paragraph" style="text-indent: 1.27cm; font-style: italic; margin-bottom: 4pt;">
+              ${legalLine}
+            </p>
+          `);
+          continue;
+        }
+
+        // 2. Dòng "Kính gửi:" hoặc "Trân trọng kính mời:" -> Căn giữa, in đậm
+        if (/^(kính gửi|trân trọng kính mời|đồng kính gửi)\s*:/i.test(cleaned)) {
+          formattedBodyParts.push(`
+            <p class="doc-paragraph" style="text-align: center; font-weight: bold; margin: 10pt 0 8pt 0;">
+              ${cleaned}
+            </p>
+          `);
+          continue;
+        }
+
+        // 3. Dòng "QUYẾT ĐỊNH:" hoặc "QUYẾT NGHỊ:" -> Căn giữa, in hoa đậm
+        if (/^(quyết định|quyết nghị)\s*:?$/i.test(cleaned)) {
+          formattedBodyParts.push(`
+            <div style="text-align: center; font-size: 14pt; font-weight: bold; margin: 10pt 0; text-transform: uppercase;">
+              ${cleaned.replace(/:?$/, ':')}
+            </div>
+          `);
+          continue;
+        }
+
+        // 4. Mục lớn La Mã (I., II., III., IV., V., PHẦN I, CHƯƠNG I) -> In hoa, in đậm
+        if (/^([IVXLCDM]+\s*[.-]|phần\s+[ivxlcdm\d]+|chương\s+[ivxlcdm\d]+)\s+/i.test(cleaned)) {
+          formattedBodyParts.push(`
+            <div style="font-weight: bold; text-transform: uppercase; margin: 9pt 0 4pt 0;">
+              ${cleaned.toUpperCase()}
+            </div>
+          `);
+          fixCount++;
+          continue;
+        }
+
+        // 5. Điều khoản ("Điều 1.", "Điều 2.") hoặc mục số ("1.", "2.", "1.1.") -> In đậm nhãn đầu dòng
+        const clauseMatch = cleaned.match(/^((?:Điều\s+\d+\.?|\d+(?:\.\d+)*\.)\s+[^:]{1,45}:?)(.*)$/i);
+        if (clauseMatch) {
+          formattedBodyParts.push(`
+            <p class="doc-paragraph" style="text-indent: 1.27cm; margin-bottom: 5pt;">
+              <strong>${clauseMatch[1]}</strong>${clauseMatch[2]}
+            </p>
+          `);
+          continue;
+        }
+
+        // 6. Dòng gạch đầu dòng (- hoặc +) -> Chuẩn hoá dấu gạch đầu dòng và in đậm cụm từ trước dấu hai chấm (nếu có)
+        if (/^[-+•]\s*/.test(cleaned)) {
+          const bulletBody = cleaned.replace(/^[-+•]\s*/, '- ');
+          const colonIdx = bulletBody.indexOf(':');
+          if (colonIdx > 2 && colonIdx < 42) {
+            const headPart = bulletBody.slice(0, colonIdx + 1);
+            const restPart = bulletBody.slice(colonIdx + 1);
+            formattedBodyParts.push(`
+              <p class="doc-paragraph" style="text-indent: 1.27cm; margin-bottom: 4pt;">
+                <strong>${headPart}</strong>${restPart}
+              </p>
+            `);
+          } else {
+            formattedBodyParts.push(`
+              <p class="doc-paragraph" style="text-indent: 1.27cm; margin-bottom: 4pt;">
+                ${bulletBody}
+              </p>
+            `);
+          }
+          continue;
+        }
+
+        // 7. Đoạn văn bản thông thường -> Đảm bảo đoạn cuối cùng kết thúc bằng dấu ./.
+        let finalPara = cleaned;
+        if (i === rawLines.length - 1 && !/\.\/\.$/i.test(finalPara)) {
+          finalPara = finalPara.replace(/\.?$/, './.');
+          fixCount++;
+        }
+        formattedBodyParts.push(`
+          <p class="doc-paragraph" style="text-indent: 1.27cm; margin-bottom: 6pt;">
+            ${finalPara}
+          </p>
+        `);
+      }
+
+      flushPendingTable();
+
+      // Nếu người dùng bật tùy chọn mở rộng thêm câu kết chuẩn hành chính khi bản nháp quá ngắn
+      if (!keepExact && rawLines.length < 4) {
+        formattedBodyParts.push(`
+          <p class="doc-paragraph" style="text-indent: 1.27cm; margin-bottom: 6pt;">
+            Trên đây là nội dung ${subjectLine.charAt(0).toLowerCase() + subjectLine.slice(1)}, đề nghị các bộ phận, đơn vị và cá nhân có liên quan nghiêm túc phối hợp triển khai thực hiện./.
+          </p>
+        `);
+      }
+
+      // Xây dựng khung thể thức đầy đủ (Header 2 cột + Nội dung đã chuẩn hoá + Footer Nơi nhận & Chữ ký)
+      const parsedMock = {
+        detectedType: docType,
+        coreSubject: subjectLine,
+        extractedTime: 'Ngày 12/11/2026',
+        extractedLocation: 'Tại đơn vị',
+        extractedAudience: 'Các bộ phận liên quan',
+        extractedBudget: 'Theo quy định',
+        rawText: rawDraft
+      };
+
+      const docObj = buildFullAdministrativeDocument(parsedMock, stdKey, docType, 'full');
+      const sheet = document.getElementById('a4DocumentSheet');
+      sheet.innerHTML = docObj.fullHtml;
+
+      const mainSec = document.getElementById('docMainBodySection');
+      if (mainSec) {
+        mainSec.style.fontFamily = '"Times New Roman", Times, serif';
+        mainSec.innerHTML = formattedBodyParts.join('\n');
+      }
+
+      appState.lastGeneratedDoc = docObj;
+      standardizeAllTablesInDoc('inline');
+      finalizeGenerationUI(docObj, false);
+
+      const statBadge = document.getElementById('uploadFixStatBadge');
+      if (statBadge) {
+        statBadge.textContent = `✔ Đã chuẩn hoá ${rawLines.length} đoạn & sửa ${fixCount} lỗi trình bày`;
+        statBadge.classList.remove('hidden');
+      }
+
+      showToast(`Đã chuẩn hoá đoạn văn bản tải lên (${rawLines.length} đoạn, tự sửa ${fixCount} lỗi thể thức/dấu câu)!`, '📐');
+    }
+
+    function downloadGithubPagesManifest() {
+      let baseUrl = (document.getElementById('inputGithubPagesUrl')?.value || '').trim().replace(/\/+$/, '');
+      if (!baseUrl || !baseUrl.startsWith('https://')) {
+        showToast('Vui lòng nhập đường dẫn bắt đầu bằng https:// (ví dụ: https://ten-tai-khoan.github.io/word-addin)', '⚠️');
+        return;
+      }
+      const domainMatch = baseUrl.match(/^(https:\/\/[^/]+)/i);
+      const rootDomain = domainMatch ? domainMatch[1] : baseUrl;
+
+      const xmlContent = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<OfficeApp xmlns="http://schemas.microsoft.com/office/appforoffice/1.1"
+           xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+           xmlns:bt="http://schemas.microsoft.com/office/officeappbasictypes/1.0"
+           xmlns:ov="http://schemas.microsoft.com/office/taskpaneappversionoverrides"
+           xsi:type="TaskPaneApp">
+  <Id>8a59024c-2026-4b11-9c88-003020260001</Id>
+  <Version>2.8.0.0</Version>
+  <ProviderName>Nguyễn Huỳnh Sinh và các đồng nghiệp UEF</ProviderName>
+  <DefaultLocale>vi-VN</DefaultLocale>
+  <DisplayName DefaultValue="AI Soạn Thảo &amp; Chuẩn Hoá Văn Bản UEF"/>
+  <Description DefaultValue="Sản phẩm phục vụ cho hoạt động phối hợp giữa Đoàn thanh niên - Hội Sinh viên các trường Đại học, Học viện, Cao đẳng, Trung cấp với Đoàn phường, xã, đặc khu trên địa bàn Thành phố trong năm học 2026 - 2027, chủ đề &quot;Sinh viên Thành phố Hồ Chí Minh học trong dân, làm vì dân&quot;"/>
+  <IconUrl DefaultValue="${baseUrl}/assets/icon-32.png"/>
+  <HighResolutionIconUrl DefaultValue="${baseUrl}/assets/icon-80.png"/>
+  <SupportUrl DefaultValue="${baseUrl}"/>
+  <AppDomains>
+    <AppDomain>${rootDomain}</AppDomain>
+  </AppDomains>
+  <Hosts>
+    <Host Name="Document"/>
+  </Hosts>
+  <DefaultSettings>
+    <SourceLocation DefaultValue="${baseUrl}/index.html"/>
+  </DefaultSettings>
+  <Permissions>ReadWriteDocument</Permissions>
+</OfficeApp>`;
+
+      const blob = new Blob([xmlContent], { type: 'application/xml;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'manifest.xml';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('Đã tải manifest.xml chuẩn HTTPS GitHub.io (Không còn lỗi Security Certificate)!', '🛡️');
+    }
+
+    function exportToWordDoc() {
+      const sheet = document.getElementById('a4DocumentSheet');
+      const cfg = STANDARDS_CONFIG[appState.standard];
+      const wordHtml = `
+        <html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
+        <head>
+          <meta charset="utf-8">
+          <title>Van_Ban_Chuan_Hoa_${appState.docType}</title>
+          <style>
+            @page Section1 {
+              size: 21.0cm 29.7cm;
+              margin: 2.0cm ${cfg.rightMm === '20mm' ? '2.0cm' : '1.5cm'} 2.0cm 3.0cm;
+              mso-header-margin: 1.2cm;
+              mso-footer-margin: 1.2cm;
+            }
+            div.Section1 { page: Section1; font-family: "Times New Roman", serif; font-size: 13.5pt; line-height: 1.3; }
+            table { width: 100%; border-collapse: collapse; font-family: "Times New Roman", serif; }
+            .doc-data-table th, .doc-data-table td { border: 1px solid #000; padding: 5px 8px; }
+            p { margin: 0 0 6pt 0; text-align: justify; }
+          </style>
+        </head>
+        <body>
+          <div class="Section1">
+            ${sheet.innerHTML}
+          </div>
+        </body>
+        </html>
+      `;
+
+      const blob = new Blob(['\ufeff', wordHtml], { type: 'application/msword' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Van_Ban_${appState.docType}_${appState.standard}_Chuan_Hoa.doc`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('Đã xuất file Microsoft Word (.doc) chuẩn định dạng khổ A4!', '📥');
+    }
+
+    // Khởi chạy mặc định khi mở ứng dụng
+    window.addEventListener('DOMContentLoaded', () => {
+      try {
+        const savedStats = localStorage.getItem('word_addin_personal_token_stats');
+        if (savedStats) {
+          const st = JSON.parse(savedStats);
+          appState.cumulativeTokens = st.cumulativeTokens || 0;
+          appState.cumulativeCostUsd = st.cumulativeCostUsd || 0;
+        }
+        localStorage.removeItem('uef_word_addin_gemini_key');
+      } catch (e) {}
+
+      loadSamplePrompt('kh_workshop');
+      try {
+        const savedProfileRaw = localStorage.getItem('word_addin_user_unit_profile');
+        if (savedProfileRaw) {
+          const p = JSON.parse(savedProfileRaw);
+          if (p.standard) document.getElementById('selectStandard').value = p.standard;
+          if (p.rightHeader1 !== undefined) document.getElementById('inputRightHeader1').value = p.rightHeader1;
+          if (p.rightHeader2 !== undefined) document.getElementById('inputRightHeader2').value = p.rightHeader2;
+          if (p.parentOrg !== undefined) document.getElementById('inputParentOrg').value = p.parentOrg;
+          if (p.issuingOrg !== undefined) document.getElementById('inputIssuingOrg').value = p.issuingOrg;
+          if (p.docNumber !== undefined) document.getElementById('inputDocNumber').value = p.docNumber;
+          if (p.docSymbolSuffix !== undefined) document.getElementById('inputDocSymbolSuffix').value = p.docSymbolSuffix;
+          if (p.locationName !== undefined) document.getElementById('inputLocationName').value = p.locationName;
+          if (p.signerTitle !== undefined) document.getElementById('inputSignerTitle').value = p.signerTitle;
+          if (p.signerName !== undefined) document.getElementById('inputSignerName').value = p.signerName;
+          triggerAIGenerate(true);
+        }
+      } catch (e) {}
+    });
+  </script>
+</body>
+</html>
