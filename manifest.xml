@@ -5,10 +5,10 @@
            xmlns:ov="http://schemas.microsoft.com/office/taskpaneappversionoverrides"
            xsi:type="TaskPaneApp">
   <Id>8a59024c-2026-4b11-9c88-003020260001</Id>
-  <Version>2.6.0.0</Version>
-  <ProviderName>Nguyễn Huỳnh Sinh và các đồng nghiệp UEF</ProviderName>
+  <Version>2.7.0.0</Version>
+  <ProviderName>UEF - ĐẠI HỌC KINH TẾ TÀI CHÍNH</ProviderName>
   <DefaultLocale>vi-VN</DefaultLocale>
-  <DisplayName DefaultValue="AI Soạn Thảo &amp; Chuẩn Hoá Văn Bản UEF"/>
+  <DisplayName DefaultValue="AI Soạn Thảo &amp; Chuẩn Hoá Văn Bản"/>
   <Description DefaultValue="Sản phẩm phục vụ cho hoạt động phối hợp giữa Đoàn thanh niên - Hội Sinh viên các trường Đại học, Học viện, Cao đẳng, Trung cấp với Đoàn phường, xã, đặc khu trên địa bàn Thành phố trong năm học 2026 - 2027, chủ đề &quot;Sinh viên Thành phố Hồ Chí Minh học trong dân, làm vì dân&quot; Tự động hình thành và chuẩn hoá văn bản hành chính bằng AI."/>
   <IconUrl DefaultValue="https://localhost:3000/assets/icon-32.png"/>
   <HighResolutionIconUrl DefaultValue="https://localhost:3000/assets/icon-80.png"/>
@@ -24,7 +24,7 @@
   </DefaultSettings>
   <Permissions>ReadWriteDocument</Permissions>
 
-  <!-- Tích hợp nút bấm trực tiếp trên thanh Ribbon Home của Word (Windows & Mac) -->
+  <!-- Tích hợp nhóm nút lệnh trực tiếp trên thanh Ribbon Home của Word (Windows & Mac) -->
   <VersionOverrides xmlns="http://schemas.microsoft.com/office/taskpaneappversionoverrides" xsi:type="VersionOverridesV1_0">
     <Hosts>
       <Host xsi:type="Document">
@@ -34,6 +34,7 @@
             <Description resid="GetStarted.Description"/>
             <LearnMoreUrl resid="GetStarted.LearnMoreUrl"/>
           </GetStarted>
+          <FunctionFile resid="Commands.Url"/>
           <ExtensionPoint xsi:type="PrimaryCommandSurface">
             <OfficeTab id="TabHome">
               <Group id="UEF.AdminAI.Group">
@@ -43,6 +44,7 @@
                   <bt:Image size="32" resid="Icon.32x32"/>
                   <bt:Image size="80" resid="Icon.80x80"/>
                 </Icon>
+
                 <Control xsi:type="Button" id="UEF.TaskpaneButton">
                   <Label resid="TaskpaneButton.Label"/>
                   <Supertip>
@@ -57,6 +59,54 @@
                   <Action xsi:type="ShowTaskpane">
                     <TaskpaneId>ButtonId1</TaskpaneId>
                     <SourceLocation resid="Taskpane.Url"/>
+                  </Action>
+                </Control>
+
+                <Control xsi:type="Button" id="UEF.QuickStandardizeBtn">
+                  <Label resid="QuickStandardize.Label"/>
+                  <Supertip>
+                    <Title resid="QuickStandardize.Label"/>
+                    <Description resid="QuickStandardize.Tooltip"/>
+                  </Supertip>
+                  <Icon>
+                    <bt:Image size="16" resid="Icon.16x16"/>
+                    <bt:Image size="32" resid="Icon.32x32"/>
+                    <bt:Image size="80" resid="Icon.80x80"/>
+                  </Icon>
+                  <Action xsi:type="ExecuteFunction">
+                    <FunctionName>quickStandardizeFromRibbon</FunctionName>
+                  </Action>
+                </Control>
+
+                <Control xsi:type="Button" id="UEF.QuickLintBtn">
+                  <Label resid="QuickLint.Label"/>
+                  <Supertip>
+                    <Title resid="QuickLint.Label"/>
+                    <Description resid="QuickLint.Tooltip"/>
+                  </Supertip>
+                  <Icon>
+                    <bt:Image size="16" resid="Icon.16x16"/>
+                    <bt:Image size="32" resid="Icon.32x32"/>
+                    <bt:Image size="80" resid="Icon.80x80"/>
+                  </Icon>
+                  <Action xsi:type="ExecuteFunction">
+                    <FunctionName>quickLintFromRibbon</FunctionName>
+                  </Action>
+                </Control>
+
+                <Control xsi:type="Button" id="UEF.QuickFixFontBtn">
+                  <Label resid="QuickFixFont.Label"/>
+                  <Supertip>
+                    <Title resid="QuickFixFont.Label"/>
+                    <Description resid="QuickFixFont.Tooltip"/>
+                  </Supertip>
+                  <Icon>
+                    <bt:Image size="16" resid="Icon.16x16"/>
+                    <bt:Image size="32" resid="Icon.32x32"/>
+                    <bt:Image size="80" resid="Icon.80x80"/>
+                  </Icon>
+                  <Action xsi:type="ExecuteFunction">
+                    <FunctionName>quickFixFontFromRibbon</FunctionName>
                   </Action>
                 </Control>
               </Group>
@@ -74,15 +124,22 @@
       <bt:Urls>
         <bt:Url id="GetStarted.LearnMoreUrl" DefaultValue="https://www.uef.edu.vn"/>
         <bt:Url id="Taskpane.Url" DefaultValue="https://localhost:3000/taskpane.html"/>
+        <bt:Url id="Commands.Url" DefaultValue="https://localhost:3000/commands.html"/>
       </bt:Urls>
       <bt:ShortStrings>
-        <bt:String id="GetStarted.Title" DefaultValue="AI Soạn Thảo &amp; Chuẩn Hoá Văn Bản UEF (2026 - 2027)"/>
-        <bt:String id="CommandsGroup.Label" DefaultValue="Văn Thư AI UEF"/>
-        <bt:String id="TaskpaneButton.Label" DefaultValue="AI Soạn Văn Bản"/>
+        <bt:String id="GetStarted.Title" DefaultValue="AI Soạn Thảo &amp; Chuẩn Hoá Văn Bản (2026 - 2027)"/>
+        <bt:String id="CommandsGroup.Label" DefaultValue="Văn Thư AI"/>
+        <bt:String id="TaskpaneButton.Label" DefaultValue="Mở AI Soạn thảo"/>
+        <bt:String id="QuickStandardize.Label" DefaultValue="Chuẩn hoá nhanh"/>
+        <bt:String id="QuickLint.Label" DefaultValue="Kiểm lỗi thể thức"/>
+        <bt:String id="QuickFixFont.Label" DefaultValue="Sửa font TV"/>
       </bt:ShortStrings>
       <bt:LongStrings>
         <bt:String id="GetStarted.Description" DefaultValue="Sản phẩm phục vụ cho hoạt động phối hợp giữa Đoàn thanh niên - Hội Sinh viên các trường Đại học, Học viện, Cao đẳng, Trung cấp với Đoàn phường, xã, đặc khu trên địa bàn Thành phố trong năm học 2026 - 2027, chủ đề &quot;Sinh viên Thành phố Hồ Chí Minh học trong dân, làm vì dân&quot;"/>
-        <bt:String id="TaskpaneButton.Tooltip" DefaultValue="Mở Trợ lý AI tự động hình thành văn bản hành chính đầy đủ nội dung và chuẩn hoá thể thức (NĐ 30, Đảng, Đoàn TN)."/>
+        <bt:String id="TaskpaneButton.Tooltip" DefaultValue="Mở Trợ lý AI tự động hình thành văn bản hành chính và chuẩn hoá thể thức (Nhà nước, MTTQ, Đảng, Đoàn TN)."/>
+        <bt:String id="QuickStandardize.Tooltip" DefaultValue="Áp ngay lề chuẩn A4 (20/20/30/20mm), phông Times New Roman 13pt, giãn dòng và khung bảng trên tài liệu Word đang mở."/>
+        <bt:String id="QuickLint.Tooltip" DefaultValue="Rà soát nhanh lỗi khoảng trắng kép, thiếu dấu kết thúc ./. và chèn ghi chú kiểm tra cuối tài liệu."/>
+        <bt:String id="QuickFixFont.Tooltip" DefaultValue="Đồng bộ toàn bộ văn bản về phông Times New Roman Unicode chuẩn."/>
       </bt:LongStrings>
     </Resources>
   </VersionOverrides>
