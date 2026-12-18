@@ -251,10 +251,10 @@
               <label for="selectDetailLevel" class="block text-xs font-bold text-slate-700 uppercase tracking-wide mb-1">
                 Mức độ chi tiết AI
               </label>
-              <select id="selectDetailLevel" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-medium text-slate-800 focus:border-blue-600 focus:outline-none">
-                <option value="full">Đầy đủ (Chuẩn trình ký)</option>
-                <option value="comprehensive">Chuyên sâu (+ Bảng biểu)</option>
-                <option value="concise">Cô đọng (1 trang A4)</option>
+              <select id="selectDetailLevel" onchange="triggerAIGenerate(true)" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-medium text-slate-800 focus:border-blue-600 focus:outline-none">
+                <option value="concise">Ngắn gọn (1 trang)</option>
+                <option value="full" selected>Tiêu chuẩn (1,5–2 trang)</option>
+                <option value="comprehensive">Chi tiết đầy đủ (2,5–3+ trang + Bảng)</option>
               </select>
             </div>
           </div>
@@ -494,6 +494,16 @@
           <span>✨</span>
           <span>Tự Động Hình Thành Văn Bản Đầy Đủ Nội Dung (Từ Yêu Cầu Ngắn)</span>
         </button>
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" onclick="copyRichPromptForGemini()" class="py-2 px-3 rounded-xl border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 text-indigo-900 font-semibold text-xs flex items-center justify-center gap-1.5 transition">
+            <span>🤖</span>
+            <span>Copy Prompt sang Gemini</span>
+          </button>
+          <button type="button" onclick="setDetailAndGenerate('comprehensive')" class="py-2 px-3 rounded-xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 font-semibold text-xs flex items-center justify-center gap-1.5 transition">
+            <span>📑</span>
+            <span>Viết chi tiết đầy đủ (+Bảng)</span>
+          </button>
+        </div>
 
         <!-- Thanh trạng thái phân tích AI (AI Reasoning Steps) -->
         <div id="aiStatusBox" class="bg-indigo-950 text-indigo-100 rounded-xl p-3 text-xs space-y-2 border border-indigo-800">
@@ -1877,7 +1887,7 @@ async function generateAndInsertToWord(promptText, standard, docType) {
           </table>
 
           <div id="docMainBodySection">
-            ${bodyHtml}
+            ${buildDetailLevelBody(bodyHtml, parsed, detailLevel, issuingOrg, docType)}
           </div>
 
           <table class="doc-table" style="margin-top: 16pt;">
@@ -4016,6 +4026,137 @@ async function generateAndInsertToWord(promptText, standard, docType) {
         showToast('Tất cả ngày tháng ngắn đã ở chuẩn dd/mm/yyyy.', '✅');
       }
       runDeepVietnameseAudit();
+    }
+
+    // =========================================================================
+    // MỞ RỘNG 3 MỨC ĐỘ CHI TIẾT & TẠO PROMPT CHI TIẾT COPY SANG GEMINI
+    // =========================================================================
+    function buildDetailLevelBody(baseBodyHtml, parsed, detailLevel, issuingOrg, docType) {
+      let htmlOut = baseBodyHtml || '';
+      if (detailLevel === 'concise') {
+        // Giữ nội dung cô đọng: chỉ bỏ các dòng trống dư, không thêm bảng mở rộng
+        return htmlOut;
+      }
+      if (detailLevel === 'comprehensive') {
+        const cleanUnit = issuingOrg || 'Đơn vị ban hành';
+        const timeStr = (parsed && parsed.extractedTime) ? parsed.extractedTime : 'theo kế hoạch';
+        const locStr = (parsed && parsed.extractedLocation) ? parsed.extractedLocation : 'địa điểm theo thông báo';
+        const audStr = (parsed && parsed.extractedAudience) ? parsed.extractedAudience : 'các thành phần có liên quan';
+        const budStr = (parsed && parsed.extractedBudget) ? parsed.extractedBudget : '15.000.000 đồng';
+
+        const extraHtml = `
+          <div style="margin-top: 12pt; font-weight: bold; font-size: 13pt; text-transform: uppercase;">
+            TIẾN ĐỘ THỰC HIỆN (DỰ KIẾN)
+          </div>
+          <table class="doc-table" style="width:100%; border-collapse:collapse; margin-top:6pt; font-size:11pt;">
+            <thead>
+              <tr style="background:#f1f5f9;">
+                <th style="border:1px solid #000; padding:4px 6px; width:8%; text-align:center;">STT</th>
+                <th style="border:1px solid #000; padding:4px 6px; width:24%; text-align:center;">Mốc thời gian</th>
+                <th style="border:1px solid #000; padding:4px 6px; width:44%; text-align:left;">Nội dung công việc trọng tâm</th>
+                <th style="border:1px solid #000; padding:4px 6px; width:24%; text-align:left;">Bộ phận phụ trách</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td style="border:1px solid #000; padding:4px 6px; text-align:center;">1</td>
+                <td style="border:1px solid #000; padding:4px 6px; text-align:center;">Trước 10 ngày</td>
+                <td style="border:1px solid #000; padding:4px 6px;">Xây dựng dự thảo, xin ý kiến lãnh đạo và ban hành văn bản chính thức.</td>
+                <td style="border:1px solid #000; padding:4px 6px;">Bộ phận Văn phòng – Tổng hợp</td>
+              </tr>
+              <tr>
+                <td style="border:1px solid #000; padding:4px 6px; text-align:center;">2</td>
+                <td style="border:1px solid #000; padding:4px 6px; text-align:center;">Trước 05 ngày</td>
+                <td style="border:1px solid #000; padding:4px 6px;">Chốt danh sách ${audStr}; khảo sát hậu cần tại ${locStr}; phát hành thư mời/thông báo.</td>
+                <td style="border:1px solid #000; padding:4px 6px;">Truyền thông &amp; Hậu cần</td>
+              </tr>
+              <tr>
+                <td style="border:1px solid #000; padding:4px 6px; text-align:center;">3</td>
+                <td style="border:1px solid #000; padding:4px 6px; text-align:center;">${timeStr}</td>
+                <td style="border:1px solid #000; padding:4px 6px;">Tổ chức triển khai chương trình chính thức, điểm danh, ghi nhận hình ảnh và biên bản.</td>
+                <td style="border:1px solid #000; padding:4px 6px;">Ban Tổ chức &amp; Đơn vị phối hợp</td>
+              </tr>
+              <tr>
+                <td style="border:1px solid #000; padding:4px 6px; text-align:center;">4</td>
+                <td style="border:1px solid #000; padding:4px 6px; text-align:center;">Sau 05 ngày</td>
+                <td style="border:1px solid #000; padding:4px 6px;">Họp rút kinh nghiệm, thanh quyết toán kinh phí và gửi báo cáo kết quả.</td>
+                <td style="border:1px solid #000; padding:4px 6px;">${cleanUnit}</td>
+              </tr>
+            </tbody>
+          </table>
+
+          <div style="margin-top: 12pt; font-weight: bold; font-size: 13pt; text-transform: uppercase;">
+            PHÂN CÔNG NHIỆM VỤ CỤ THỂ
+          </div>
+          <p class="doc-p">- <strong>Bộ phận Văn phòng – Tổng hợp:</strong> Tham mưu ban hành văn bản, quản lý danh sách đại biểu/người tham gia, chuẩn bị tài liệu, biểu mẫu điểm danh và tổng hợp báo cáo sau hoạt động.</p>
+          <p class="doc-p">- <strong>Bộ phận Truyền thông – Đối ngoại:</strong> Thiết kế ấn phẩm tuyên truyền, đưa tin trước – trong – sau sự kiện, chụp ảnh/ghi hình lưu trữ tư liệu và phối hợp đăng tải trên các kênh thông tin chính thức.</p>
+          <p class="doc-p">- <strong>Bộ phận Hậu cần – Tài chính:</strong> Chuẩn bị cơ sở vật chất, âm thanh, ánh sáng, nước uống, bảng tên tại ${locStr}; thực hiện tạm ứng và hoàn chứng từ thanh quyết toán kinh phí (${budStr}) theo đúng quy định.</p>
+          <p class="doc-p">- <strong>Các đơn vị phối hợp:</strong> Cử lực lượng hỗ trợ điều phối đúng thành phần, đúng giờ; kịp thời trao đổi với đầu mối phụ trách khi có phát sinh thay đổi.</p>
+
+          <div style="margin-top: 12pt; font-weight: bold; font-size: 13pt; text-transform: uppercase;">
+            DỰ TRÙ KINH PHÍ KHUNG &amp; CHẾ ĐỘ BÁO CÁO
+          </div>
+          <p class="doc-p">Tổng kinh phí dự kiến: <strong>${budStr}</strong> (gồm chi phí cơ sở vật chất, tài liệu/ấn phẩm, hậu cần và công tác tổ chức theo hoá đơn, chứng từ hợp lệ; chi tiết thực hiện theo bảng dự toán đính kèm). Các bộ phận được phân công gửi báo cáo nhanh kết quả thực hiện về ${cleanUnit} chậm nhất 05 ngày làm việc sau khi kết thúc hoạt động.</p>
+        `;
+
+        // Chèn trước ký hiệu kết thúc ./. nếu có
+        const endIdx = htmlOut.lastIndexOf('./.');
+        if (endIdx !== -1) {
+          return htmlOut.slice(0, endIdx) + extraHtml + htmlOut.slice(endIdx);
+        }
+        return htmlOut + extraHtml;
+      }
+      return htmlOut;
+    }
+
+    function setDetailAndGenerate(level) {
+      const sel = document.getElementById('selectDetailLevel');
+      if (sel) sel.value = level;
+      triggerAIGenerate();
+      if (level === 'comprehensive') {
+        showToast('Đã tạo văn bản ở chế độ Chi tiết đầy đủ kèm Bảng tiến độ & Phân công!', '📑');
+      }
+    }
+
+    function copyRichPromptForGemini() {
+      const rawPrompt = (document.getElementById('aiPromptInput') ? document.getElementById('aiPromptInput').value : '').trim();
+      const stdKey = document.getElementById('selectStandard').value;
+      const docType = document.getElementById('selectDocType').value;
+      const detailLevel = document.getElementById('selectDetailLevel').value;
+      const cfg = STANDARDS_CONFIG[stdKey] || STANDARDS_CONFIG.nhanuoc;
+      const typeMeta = DOC_TYPE_CATALOG[docType] || { name: docType };
+      const parsed = parseBasicPrompt(rawPrompt, docType, stdKey);
+
+      const levelDesc = {
+        concise: 'Ngắn gọn (khoảng 1 trang A4, đi thẳng vào ý chính)',
+        full: 'Tiêu chuẩn (khoảng 1,5 - 2 trang A4, đầy đủ mục đích, yêu cầu, nội dung và tổ chức thực hiện)',
+        comprehensive: 'Chi tiết đầy đủ (khoảng 2,5 - 3+ trang A4, bổ sung bảng tiến độ thực hiện, bảng phân công nhiệm vụ cụ thể, bảng dự trù kinh phí khung và chế độ thông tin báo cáo)'
+      }[detailLevel] || 'Tiêu chuẩn';
+
+      const parentOrg = (document.getElementById('inputParentOrg').value || '[Cơ quan cấp trên]').trim();
+      const issuingOrg = (document.getElementById('inputIssuingOrg').value || '[Đơn vị ban hành]').trim();
+      const locationName = (document.getElementById('inputLocationName').value || 'Thành phố Hồ Chí Minh').trim();
+      const signerTitle = (document.getElementById('inputSignerTitle').value || '[Chức vụ người ký]').trim();
+
+      const megaPrompt = [
+        `Hãy soạn thảo hoàn chỉnh văn bản loại "${typeMeta.name}" theo đúng thể thức ${cfg.name || stdKey}.`,
+        `Thông tin đơn vị:`,
+        `- Cơ quan cấp trên: ${parentOrg}`,
+        `- Đơn vị ban hành: ${issuingOrg}`,
+        `- Địa danh: ${locationName}`,
+        `- Chức vụ ký: ${signerTitle}`,
+        ``,
+        `Yêu cầu nội dung gốc: ${rawPrompt || parsed.coreSubject}`,
+        `- Thời gian: ${parsed.extractedTime}`,
+        `- Địa điểm: ${parsed.extractedLocation}`,
+        `- Đối tượng / Quy mô: ${parsed.extractedAudience}`,
+        `- Kinh phí: ${parsed.extractedBudget}`,
+        ``,
+        `Mức độ chi tiết mong muốn: ${levelDesc}.`,
+        `Yêu cầu trình bày: viết bằng tiếng Việt hành chính tự nhiên, rõ ràng, gãy gọn (không dùng từ sáo rỗng, không dùng ký hiệu Markdown ** hay #); đánh số mục La Mã (I., II., III.), số Ả Rập (1., 2.), gạch đầu dòng (-); kết thúc nội dung bằng ./. và có phần Nơi nhận.`
+      ].join('\n');
+
+      copyTextSafe(megaPrompt, 'Đã copy Prompt chi tiết! Anh dán sang Gemini/ChatGPT, lấy kết quả dán lại vào mục Chuẩn hoá nhé.');
     }
 
     // Khởi chạy mặc định khi mở ứng dụng
