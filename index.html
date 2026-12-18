@@ -2964,6 +2964,9 @@ async function generateAndInsertToWord(promptText, standard, docType) {
             }
             if (xmlText) {
               return xmlText
+                .replace(/<w:br[^>]*\/?>/gi, '\n')
+                .replace(/<w:cr[^>]*\/?>/gi, '\n')
+                .replace(/<w:tab[^>]*\/?>/gi, ' ')
                 .replace(/<\/w:p>/g, '\n')
                 .replace(/<\/w:tr>/g, '\n')
                 .replace(/<\/w:tc>/g, ' | ')
@@ -3060,7 +3063,7 @@ async function generateAndInsertToWord(promptText, standard, docType) {
       return cleaned;
     }
 
-    // Tách & khử trùng lặp phần Đầu trang (Quốc hiệu/Đoàn hiệu/Cơ quan/Số/Ngày) và Cuối trang (Nơi nhận/Chữ ký)
+    // Tách & khử trùng lặp phần Đầu trang (Quốc hiệu/Đoàn hiệu/Cơ quan/Số/Ngày) và Cuối trang (Nơi nhận + 1 hoặc nhiều khối Chữ ký)
     function extractAndDeduplicateUploadedDoc(rawLines) {
       const removedFlags = new Array(rawLines.length).fill(false);
       const meta = {
@@ -3079,14 +3082,15 @@ async function generateAndInsertToWord(promptText, standard, docType) {
         subjectLine: '',
         recipients: [],
         signerTitle: '',
-        signerName: ''
+        signerName: '',
+        signers: []
       };
 
       const isMotto1 = (s) => /^(CỘNG\s+HÒA\s+XÃ\s+HỘI|ĐẢNG\s+CỘNG\s+SẢN\s+VIỆT\s+NAM|ĐOÀN\s+TNCS\s+HỒ\s+CHÍ\s+MINH|HỘI\s+SINH\s+VIÊN\s+VIỆT\s+NAM)/i.test(s);
       const isMotto2 = (s) => /^Độc\s+lập\s*[-–—]\s*Tự\s+do\s*[-–—]\s*Hạnh\s+phúc/i.test(s);
       const isDocNum = (s) => /^Số\s*[:.]/i.test(s);
       const isDateLine = (s) => /,\s*ngày\s+[^\n,]{1,8}\s+tháng\s+[^\n,]{1,8}\s+năm\s+[^\n,]{2,6}/i.test(s) || /^ngày\s+\d{1,2}\s+tháng\s+\d{1,2}\s+năm\s+\d{4}/i.test(s);
-      const isSepLine = (s) => /^(\*{3,}|-{3,}|_{3,}|•{3,})$/.test(s.trim());
+      const isSepLine = (s) => /^(\*{3,}|-{3,}|_{3,}|•{3,}|\.{5,})$/.test(s.trim());
       const isEmblemMarker = (s) => /^(quốc\s*huy|huy\s*hiệu\s*đoàn|logo|\[quốc\s*huy\]|\[logo\])$/i.test(s.trim());
       const isTitleWord = (s) => /^(KẾ\s+HOẠCH|QUYẾT\s+ĐỊNH|TỜ\s+TRÌNH|THÔNG\s+BÁO|CÔNG\s+VĂN|BÁO\s+CÁO|GIẤY\s+MỜI|THƯ\s+MỜI|CÔNG\s+ĐIỆN|NGHỊ\s+QUYẾT|CHỈ\s+THỊ|HƯỚNG\s+DẪN|BIÊN\s+BẢN|CHƯƠNG\s+TRÌNH|THÔNG\s+TRI|KẾT\s+LUẬN|QUY\s+CHẾ|QUY\s+ĐỊNH|ĐỀ\s+ÁN|PHƯƠNG\s+ÁN|LỜI\s+KÊU\s+GỌI|GIẤY\s+GIỚI\s+THIỆU|GIẤY\s+ỦY\s+QUYỀN|GIẤY\s+CHỨNG\s+NHẬN|GIẤY\s+NGHỈ\s+PHÉP|HỢP\s+ĐỒNG|BẢN\s+GHI\s+NHỚ|BẢN\s+THỎA\s+THUẬN|PHIẾU\s+GỬI|PHIẾU\s+CHUYỂN)$/i.test(s.trim());
       const isUpperOrgLine = (s) => {
@@ -3095,6 +3099,18 @@ async function generateAndInsertToWord(promptText, standard, docType) {
         if (isTitleWord(t) || isMotto1(t) || isMotto2(t)) return false;
         return t === t.toUpperCase() && /[A-ZÀ-Ỹ]/.test(t) && !/^(I|II|III|IV|V|VI|VII|VIII|IX|X)\.\s/.test(t) && !/^(CĂN\s+CỨ|KÍNH\s+GỬI|QUYẾT\s+ĐỊNH:|ĐIỀU\s+\d)/i.test(t);
       };
+      const isSigStart = (s) => /^(TM\.|KT\.|TL\.|TUQ\.|Q\.|BAN\s+THƯỜNG|CHỦ\s+TỊCH|PHÓ\s+CHỦ\s+TỊCH|BÍ\s+THƯ|PHÓ\s+BÍ\s+THƯ|TỔNG\s+GIÁM\s+ĐỐC|PHÓ\s+TỔNG\s+GIÁM\s+ĐỐC|GIÁM\s+ĐỐC|PHÓ\s+GIÁM\s+ĐỐC|HIỆU\s+TRƯỞNG|PHÓ\s+HIỆU\s+TRƯỞNG|TRƯỞNG\s+PHÒNG|THỦ\s+TRƯỞNG|NGƯỜI\s+LẬP|NGƯỜI\s+KÝ|ĐẠI\s+DIỆN)/i.test(s.trim());
+      const isSigPlaceholder = (s) => /^\(?\s*(ký[\s,)]|chữ\s+ký|ký\s+tên|ghi\s+rõ\s+họ\s+tên|đóng\s+dấu|đã\s+ký)/i.test(s.trim()) || /^\.{4,}$/.test(s.trim());
+
+      // Sửa lỗi dính chữ phổ biến nếu nguồn copy bị mất xuống dòng trong cụm chức danh (VD: "HÀNHĐOÀN", "SƠNBÍ THƯ")
+      function normalizeGluedSigLine(line) {
+        return line
+          .replace(/(CHẤP HÀNH)(ĐOÀN)/gi, '$1 $2')
+          .replace(/(SƠN)(BÍ THƯ)/gi, '$1\n$2')
+          .replace(/(CÔNG NGHỆ)(K-SOLUTIONS)/gi, '$1 $2')
+          .replace(/(SOLUTIONS)(TỔNG GIÁM ĐỐC)/gi, '$1\n$2')
+          .replace(/([A-ZÀ-Ỹ])((?:TỔNG GIÁM ĐỐC|PHÓ TỔNG GIÁM ĐỐC|GIÁM ĐỐC|PHÓ GIÁM ĐỐC|BÍ THƯ|PHÓ BÍ THƯ|CHỦ TỊCH|PHÓ CHỦ TỊCH|HIỆU TRƯỞNG|TRƯỞNG PHÒNG))$/g, '$1\n$2');
+      }
 
       // 1) Quét vùng ĐẦU TRANG (tối đa 14 dòng đầu)
       const headScanLimit = Math.min(rawLines.length, 14);
@@ -3146,18 +3162,15 @@ async function generateAndInsertToWord(promptText, standard, docType) {
           if (i + 1 < rawLines.length && !/^(căn\s+cứ|kính\s+gửi|I\.\s|1\.\s)/i.test(rawLines[i + 1].trim()) && rawLines[i + 1].trim().length < 180) {
             meta.subjectLine = rawLines[i + 1].trim();
             removedFlags[i + 1] = true;
-            if (i + 2 < rawLines.length && isSepLine(rawLines[i + 2])) {
-              removedFlags[i + 2] = true;
-            }
+            if (i + 2 < rawLines.length && isSepLine(rawLines[i + 2])) removedFlags[i + 2] = true;
           }
           break;
         }
-        if (isUpperOrgLine(line) && line.includes('  ') === false) {
+        if (isUpperOrgLine(line) && !line.includes('  ')) {
           orgCandidates.push({ idx: i, text: line });
         }
       }
 
-      // Chỉ coi các dòng IN HOA ở đầu là tên cơ quan khi văn bản thật sự có dấu hiệu header (Quốc hiệu/Số/Ngày/Đoàn hiệu)
       if (foundAnyHeaderMarker && orgCandidates.length > 0) {
         if (orgCandidates.length >= 2) {
           meta.parentOrg = orgCandidates[0].text;
@@ -3171,8 +3184,8 @@ async function generateAndInsertToWord(promptText, standard, docType) {
         meta.hasHeader = true;
       }
 
-      // 2) Quét vùng CUỐI TRANG (tìm Nơi nhận: và khối Chữ ký ở 40% cuối văn bản)
-      const tailStart = Math.max(0, Math.floor(rawLines.length * 0.45));
+      // 2) Quét vùng CUỐI TRANG ĐỘC LẬP cho cả "Nơi nhận:" VÀ 1/nhiều khối Chữ ký (kể cả khi chữ ký nằm TRƯỚC Nơi nhận!)
+      const tailStart = Math.max(0, Math.floor(rawLines.length * 0.40));
       let noiNhanIdx = -1;
       for (let i = rawLines.length - 1; i >= tailStart; i--) {
         if (removedFlags[i]) continue;
@@ -3182,55 +3195,73 @@ async function generateAndInsertToWord(promptText, standard, docType) {
         }
       }
 
-      const isSigTitle = (s) => /^(TM\.|KT\.|TL\.|TUQ\.|Q\.|BAN\s+THƯỜNG|CHỦ\s+TỊCH|PHÓ\s+CHỦ\s+TỊCH|BÍ\s+THƯ|PHÓ\s+BÍ\s+THƯ|HIỆU\s+TRƯỞNG|PHÓ\s+HIỆU\s+TRƯỞNG|TRƯỞNG\s+PHÒNG|GIÁM\s+ĐỐC|PHÓ\s+GIÁM\s+ĐỐC|THỦ\s+TRƯỞNG|NGƯỜI\s+LẬP|NGƯỜI\s+KÝ|CHỮ\s+KÝ)/i.test(s.trim());
-      const isSigPlaceholder = (s) => /^\(?(chữ\s+ký|ký\s+tên|đóng\s+dấu|đã\s+ký)/i.test(s.trim());
-
+      // Tách Nơi nhận: (chỉ lấy chính dòng Nơi nhận + các dòng gạch đầu dòng ngay sau nó)
       if (noiNhanIdx !== -1) {
         meta.hasFooter = true;
         removedFlags[noiNhanIdx] = true;
-        const sigCandidates = [];
         for (let i = noiNhanIdx + 1; i < rawLines.length; i++) {
           const line = rawLines[i].trim();
-          removedFlags[i] = true;
           if (/^[-+•]/.test(line)) {
             meta.recipients.push(line.replace(/^[-+•]\s*/, '').trim());
-          } else if (isSigPlaceholder(line)) {
-            meta.hasSignature = true;
-          } else if (isSigTitle(line)) {
-            meta.hasSignature = true;
-            sigCandidates.push({ kind: 'title', text: line });
-          } else if (line.length > 0 && line.length <= 60) {
-            meta.hasSignature = true;
-            sigCandidates.push({ kind: 'name', text: line });
-          }
-        }
-        const titles = sigCandidates.filter(x => x.kind === 'title').map(x => x.text);
-        const names = sigCandidates.filter(x => x.kind === 'name').map(x => x.text);
-        if (titles.length > 0) meta.signerTitle = titles.join('\n');
-        if (names.length > 0) meta.signerName = names[names.length - 1];
-      } else {
-        // Không có "Nơi nhận:" nhưng có khối ký tên ở cuối (tối đa 6 dòng cuối)
-        let sigStart = -1;
-        for (let i = Math.max(tailStart, rawLines.length - 6); i < rawLines.length; i++) {
-          if (removedFlags[i]) continue;
-          if (isSigTitle(rawLines[i]) || isSigPlaceholder(rawLines[i])) {
-            sigStart = i;
+            removedFlags[i] = true;
+          } else {
             break;
           }
         }
-        if (sigStart !== -1) {
-          meta.hasSignature = true;
-          const titles = [];
-          const names = [];
-          for (let i = sigStart; i < rawLines.length; i++) {
-            const line = rawLines[i].trim();
+      }
+
+      // Tìm điểm bắt đầu sớm nhất của khối chữ ký ở vùng cuối (dò cả trước lẫn sau Nơi nhận)
+      let firstSigIdx = -1;
+      const sigScanFrom = Math.max(0, Math.min(tailStart, rawLines.length - 28));
+      for (let i = sigScanFrom; i < rawLines.length; i++) {
+        if (removedFlags[i]) continue;
+        const line = rawLines[i].trim();
+        if (/^(TM\.|KT\.|TL\.|TUQ\.)\s*/i.test(line) || (isSigStart(line) && i >= rawLines.length - 12)) {
+          firstSigIdx = i;
+          break;
+        }
+      }
+
+      if (firstSigIdx !== -1) {
+        meta.hasSignature = true;
+        let currentSigner = null;
+        for (let i = firstSigIdx; i < rawLines.length; i++) {
+          if (removedFlags[i]) continue;
+          const line = rawLines[i].trim();
+          if (!line) continue;
+          // Bỏ qua dòng chấm chấm và dòng "(Ký, ghi rõ họ tên và đóng dấu)"
+          if (isSigPlaceholder(line) || isSepLine(line)) {
             removedFlags[i] = true;
-            if (isSigPlaceholder(line)) continue;
-            if (isSigTitle(line)) titles.push(line);
-            else if (line.length <= 60) names.push(line);
+            continue;
           }
-          if (titles.length > 0) meta.signerTitle = titles.join('\n');
-          if (names.length > 0) meta.signerName = names[names.length - 1];
+          if (/^(TM\.|KT\.|TL\.|TUQ\.)\s*/i.test(line)) {
+            if (currentSigner) meta.signers.push(currentSigner);
+            const splitTitle = normalizeGluedSigLine(line).split('\n').map(x => x.trim()).filter(Boolean);
+            currentSigner = { titleLines: splitTitle, name: '' };
+            removedFlags[i] = true;
+            continue;
+          }
+          if (!currentSigner && isSigStart(line)) {
+            const splitTitle = normalizeGluedSigLine(line).split('\n').map(x => x.trim()).filter(Boolean);
+            currentSigner = { titleLines: splitTitle, name: '' };
+            removedFlags[i] = true;
+            continue;
+          }
+          if (currentSigner) {
+            if (isSigStart(line) && line === line.toUpperCase()) {
+              currentSigner.titleLines.push(line);
+            } else if (line.length <= 60) {
+              // Xoá dấu ./. dính ở cuối tên người ký (nếu có)
+              currentSigner.name = line.replace(/\.\/\.$/, '').trim();
+            }
+            removedFlags[i] = true;
+          }
+        }
+        if (currentSigner) meta.signers.push(currentSigner);
+
+        if (meta.signers.length > 0) {
+          meta.signerTitle = meta.signers[0].titleLines.join('\n');
+          meta.signerName = meta.signers[0].name || '';
         }
       }
 
@@ -3259,17 +3290,18 @@ async function generateAndInsertToWord(promptText, standard, docType) {
       const { bodyLines, meta } = extractAndDeduplicateUploadedDoc(rawLines);
       let fixCount = 0;
 
-      // Ghi đè thông tin đầu trang/chữ ký nếu văn bản upload đã có sẵn (không để trùng lặp)
+      // Ghi đè thông tin đầu trang/chữ ký đơn nếu văn bản upload đã có sẵn
       if (meta.parentOrg) document.getElementById('inputParentOrg').value = meta.parentOrg;
       if (meta.issuingOrg) document.getElementById('inputIssuingOrg').value = meta.issuingOrg;
       if (meta.rightHeader1) document.getElementById('inputRightHeader1').value = meta.rightHeader1;
       if (meta.rightHeader2) document.getElementById('inputRightHeader2').value = meta.rightHeader2;
       if (meta.docNumber) document.getElementById('inputDocNumber').value = meta.docNumber;
       if (meta.docSymbol) document.getElementById('inputDocSymbolSuffix').value = meta.docSymbol;
-      if (meta.signerTitle) document.getElementById('inputSignerTitle').value = meta.signerTitle.replace(/\n/g, ' ');
-      if (meta.signerName) document.getElementById('inputSignerName').value = meta.signerName;
+      if (meta.signers.length === 1) {
+        if (meta.signerTitle) document.getElementById('inputSignerTitle').value = meta.signerTitle.replace(/\n/g, ' ');
+        if (meta.signerName) document.getElementById('inputSignerName').value = meta.signerName;
+      }
 
-      // Tách tiêu đề/trích yếu từ meta hoặc dòng đầu còn lại
       let subjectLine = meta.subjectLine || 'Về việc triển khai thực hiện nhiệm vụ công tác theo quy định';
       let startIdx = 0;
       if (!meta.hasTitle && bodyLines.length > 0) {
@@ -3315,7 +3347,6 @@ async function generateAndInsertToWord(promptText, standard, docType) {
         fixCount += 2;
       }
 
-      // Tiêu đề Tên loại văn bản & Trích yếu (chỉ in MỘT LẦN duy nhất)
       if (docType !== 'CV') {
         formattedBodyParts.push(`
           <div style="text-align: center; margin: 16px 0 14px 0;">
@@ -3445,25 +3476,11 @@ async function generateAndInsertToWord(promptText, standard, docType) {
         rawText: bodyLines.join('\n')
       };
 
-      // Dùng chế độ 'concise' khi chuẩn hoá bản upload để không chèn thêm nội dung mẫu ngoài bản gốc
       const docObj = buildFullAdministrativeDocument(parsedMock, stdKey, docType, 'concise');
       const sheet = document.getElementById('a4DocumentSheet');
       sheet.innerHTML = docObj.fullHtml;
 
-      // Nếu văn bản upload có sẵn danh sách "Nơi nhận:" -> chèn đè vào bảng footer thay vì dùng mẫu mặc định
-      if (meta.recipients && meta.recipients.length > 0) {
-        const tables = sheet.querySelectorAll('table');
-        if (tables.length >= 2) {
-          const footerTable = tables[tables.length - 1];
-          const leftTd = footerTable.querySelector('tr td:first-child');
-          if (leftTd) {
-            leftTd.innerHTML = `<div style="font-weight: bold; font-style: italic; font-size: 12pt; margin-bottom: 2px;">Nơi nhận:</div>` +
-              meta.recipients.map(r => `<div>- ${r}</div>`).join('');
-          }
-        }
-      }
-
-      // Nếu văn bản upload có sẵn dòng ngày tháng -> ghi đè vào ô ngày tháng ở Header
+      // Ghi đè dòng ngày tháng nếu có
       if (meta.dateLine) {
         const tables = sheet.querySelectorAll('table');
         if (tables.length >= 1) {
@@ -3471,6 +3488,49 @@ async function generateAndInsertToWord(promptText, standard, docType) {
           if (rows.length >= 2) {
             const dateTd = rows[1].querySelector('td:last-child');
             if (dateTd) dateTd.innerHTML = `<div style="font-style: italic;">${meta.dateLine}</div>`;
+          }
+        }
+      }
+
+      // Xử lý khối chữ ký & Nơi nhận cuối trang (hỗ trợ cả 1 bên ký lẫn 2+ bên ký liên tịch!)
+      const allTables = sheet.querySelectorAll('table');
+      if (allTables.length >= 2) {
+        const footerTable = allTables[allTables.length - 1];
+        const recipientsHtml = (meta.recipients && meta.recipients.length > 0)
+          ? `<div style="font-weight: bold; font-style: italic; font-size: 12pt; margin-bottom: 2px;">Nơi nhận:</div>` + meta.recipients.map(r => `<div>- ${r}</div>`).join('')
+          : footerTable.querySelector('tr td:first-child')?.innerHTML || '';
+
+        if (meta.signers && meta.signers.length >= 2) {
+          // Văn bản liên tịch / phối hợp 2 bên ký: đặt 2 cột chữ ký song song, Nơi nhận nằm ngay dưới
+          const cols = meta.signers.slice(0, 2).map(s => `
+            <td style="width: 50%; text-align: center; vertical-align: top; padding: 0 6px;">
+              <div style="font-size: 12.5pt; font-weight: bold; text-transform: uppercase; line-height: 1.25;">${s.titleLines.join('<br/>')}</div>
+              <div style="height: 62px; display: flex; align-items: center; justify-content: center; color: #94a3b8; font-style: italic; font-size: 10pt;">(Ký, ghi rõ họ tên và đóng dấu)</div>
+              <div style="font-size: 13pt; font-weight: bold;">${s.name || ''}</div>
+            </td>
+          `).join('');
+          footerTable.innerHTML = `
+            <tbody>
+              <tr>${cols}</tr>
+              <tr>
+                <td colspan="2" style="padding-top: 14pt; vertical-align: top; font-size: 11pt;">
+                  ${recipientsHtml}
+                </td>
+              </tr>
+            </tbody>
+          `;
+        } else {
+          // 1 bên ký chuẩn: Nơi nhận bên trái, Chữ ký bên phải (ghi đè hoàn toàn placeholder)
+          const leftTd = footerTable.querySelector('tr td:first-child');
+          const rightTd = footerTable.querySelector('tr td:last-child');
+          if (leftTd && meta.recipients && meta.recipients.length > 0) leftTd.innerHTML = recipientsHtml;
+          if (rightTd && meta.signers && meta.signers.length === 1) {
+            const s = meta.signers[0];
+            rightTd.innerHTML = `
+              <div style="font-size: 13pt; font-weight: bold; text-transform: uppercase; line-height: 1.25;">${s.titleLines.join('<br/>')}</div>
+              <div style="height: 68px; display: flex; align-items: center; justify-content: center; color: #94a3b8; font-style: italic; font-size: 10.5pt;">(Ký, ghi rõ họ tên và đóng dấu)</div>
+              <div style="font-size: 13.5pt; font-weight: bold;">${s.name || ''}</div>
+            `;
           }
         }
       }
@@ -3487,8 +3547,10 @@ async function generateAndInsertToWord(promptText, standard, docType) {
 
       const dedupNotes = [];
       if (meta.hasHeader) dedupNotes.push('đầu trang/quốc hiệu');
-      if (meta.hasFooter || meta.hasSignature) dedupNotes.push('nơi nhận/chữ ký');
-      const dedupText = dedupNotes.length > 0 ? ` • Đã ghi đè ${dedupNotes.join(' & ')} (không trùng lặp)` : '';
+      if (meta.signers.length >= 2) dedupNotes.push(`${meta.signers.length} bên ký liên tịch`);
+      else if (meta.hasSignature) dedupNotes.push('khối chữ ký');
+      if (meta.hasFooter) dedupNotes.push('nơi nhận');
+      const dedupText = dedupNotes.length > 0 ? ` • Đã tách & ghi đè ${dedupNotes.join(', ')} (không trùng lặp)` : '';
 
       const statBadge = document.getElementById('uploadFixStatBadge');
       if (statBadge) {
